@@ -1,0 +1,1727 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IER — Intelligent Emergency Response</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      background-color: #0A0A0A;
+      color: #F5F5F5;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Geist", system-ui, sans-serif;
+      letter-spacing: -0.01em;
+      line-height: 1.55;
+    }
+    h1, h2, h3, .heading-tight { letter-spacing: -0.03em; line-height: 1.15; }
+    .label-caps {
+      font-size: 11px; font-weight: 500; text-transform: uppercase;
+      letter-spacing: 0.08em; color: rgba(255, 255, 255, 0.45);
+    }
+    .surface-card {
+      background-color: #141414;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+    .surface-inset {
+      background-color: #0E0E0E;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+    }
+    .input-clean {
+      background-color: #0E0E0E;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 12px;
+      color: #F5F5F5;
+      transition: border-color 0.2s ease;
+    }
+    .input-clean:focus { outline: none; border-color: rgba(255, 255, 255, 0.28); }
+    .input-clean::placeholder { color: rgba(255, 255, 255, 0.3); }
+    .btn-accent {
+      background-color: #E11D48; color: #FAFAFA; border-radius: 12px; font-weight: 600;
+      transition: opacity 0.2s ease, transform 0.15s ease;
+    }
+    .btn-accent:hover:not(:disabled) { opacity: 0.9; }
+    .btn-accent:active:not(:disabled) { transform: scale(0.99); }
+    .btn-ghost {
+      background-color: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: #F5F5F5; border-radius: 12px;
+      transition: background-color 0.2s ease, border-color 0.2s ease;
+    }
+    .btn-ghost:hover { background-color: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); }
+    .nav-pill {
+      font-size: 11px; font-weight: 500; text-transform: uppercase;
+      letter-spacing: 0.07em; padding: 8px 13px; border-radius: 10px;
+      color: rgba(255, 255, 255, 0.5); transition: color 0.2s ease, background-color 0.2s ease;
+    }
+    .nav-pill:hover { color: #F5F5F5; }
+    .nav-pill.active { background-color: rgba(255, 255, 255, 0.08); color: #FAFAFA; }
+    .divider-subtle { border-color: rgba(255, 255, 255, 0.08); }
+    .text-secondary { color: rgba(255, 255, 255, 0.5); }
+    .text-tertiary { color: rgba(255, 255, 255, 0.32); }
+    @keyframes enterUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    .animate-enter { animation: enterUp 0.45s cubic-bezier(0.25, 0.1, 0.25, 1) both; }
+  </style>
+</head>
+<body class="m-0 p-4 sm:p-6">
+  <div class="max-w-7xl mx-auto space-y-6 animate-enter">
+
+    <!-- TOP COMMAND BAR -->
+    <header class="surface-card px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-4">
+        <div class="w-9 h-9 rounded-xl flex items-center justify-center border border-[rgba(255,255,255,0.12)] bg-[#0E0E0E]">
+          <span class="w-2.5 h-2.5 rounded-full bg-[#E11D48]"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-3">
+            <h1 class="text-base font-bold text-[#FAFAFA]">IER</h1>
+            <span class="text-xs text-tertiary">/</span>
+            <span id="hudRegionBadge" class="text-xs font-medium text-secondary"></span>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs text-tertiary font-mono mt-0.5">
+            <span id="hudClock">00:00:00</span>
+            <span>·</span>
+            <span id="hudFleetStatus"></span>
+            <span>·</span>
+            <span id="hudWeatherBadge">Wetterdaten werden geladen</span>
+          </div>
+        </div>
+      </div>
+
+      <nav class="flex items-center gap-1 overflow-x-auto whitespace-nowrap">
+        <button onclick="switchTab('dispatch')" id="tab-dispatch" class="nav-pill active">Leitstelle</button>
+        <button onclick="switchTab('tracking')" id="tab-tracking" class="nav-pill">Live-Tracking</button>
+        <button onclick="switchTab('hazard')" id="tab-hazard" class="nav-pill">Gefahrenkarte</button>
+        <button onclick="switchTab('active')" id="tab-active" class="nav-pill flex items-center gap-1.5">
+          Einsätze
+          <span id="activeCountBadge" class="px-1.5 py-0.2 rounded-full bg-[#E11D48] text-white text-[10px] font-mono hidden">0</span>
+        </button>
+        <button onclick="switchTab('fleet')" id="tab-fleet" class="nav-pill">Flotte</button>
+        <button onclick="switchTab('bench')" id="tab-bench" class="nav-pill">Benchmark</button>
+        <button onclick="switchTab('settings')" id="tab-settings" class="nav-pill">Zentrale</button>
+      </nav>
+    </header>
+
+    <!-- VIEW 1: LEITSTELLE -->
+    <main id="view-dispatch" class="space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+        <!-- Left: Intake -->
+        <section class="lg:col-span-4 surface-card p-6 flex flex-col justify-between space-y-6">
+          <div class="space-y-5">
+            <div class="flex items-center justify-between pb-4 border-b divider-subtle">
+              <div>
+                <div class="label-caps">Intake</div>
+                <h2 class="text-base font-bold mt-0.5">Notruf-Annahme</h2>
+              </div>
+              <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-[#0E0E0E] border border-[rgba(255,255,255,0.08)] text-xs font-mono">
+                <span id="callTimerDot" class="w-1.5 h-1.5 rounded-full bg-[rgba(255,255,255,0.3)]"></span>
+                <span id="callTimerText" class="text-secondary">00.0s</span>
+                <button onclick="resetCallTimer()" title="Zurücksetzen" class="text-tertiary hover:text-white ml-1">↺</button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="label-caps block">Einsatzort / Adresse</label>
+              <input id="addressInput" type="text"
+                oninput="startCallTimer()"
+                onkeydown="if(event.key==='Enter'){ showAddressOnMap(); }"
+                placeholder="Innstraße 40, Passau"
+                class="input-clean w-full px-3.5 py-2.5 text-xs" />
+              <button onclick="showAddressOnMap()" class="btn-ghost w-full py-2 text-xs font-medium">
+                Auf Karte anzeigen
+              </button>
+            </div>
+
+            <div class="space-y-2">
+              <label class="label-caps block">Stichpunkte</label>
+              <textarea id="notesInput" rows="4"
+                oninput="startCallTimer()"
+                placeholder="Wohnungsbrand, 2 Verletzte, Kind beteiligt, starker Rauch..."
+                class="input-clean w-full p-3.5 text-xs leading-relaxed resize-none"></textarea>
+            </div>
+
+            <button onclick="runDispatch(true)" class="btn-accent w-full py-3 text-xs tracking-wide">
+              Einsatzvorschlag berechnen
+            </button>
+
+            <div id="parsedBox" class="hidden pt-4 border-t divider-subtle space-y-2">
+              <div class="label-caps">Erkannte Parameter</div>
+              <div id="parsedTags" class="flex flex-wrap gap-1.5"></div>
+            </div>
+          </div>
+
+          <!-- Hydranten, Rauch/Wind & Klinik -->
+          <div id="tacticalExtras" class="space-y-3"></div>
+        </section>
+
+        <!-- Right: Map -->
+        <section class="lg:col-span-8 surface-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="label-caps">Geodaten · Live</div>
+              <h2 class="text-base font-bold mt-0.5">Taktische Lagekarte</h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-4 text-xs text-secondary">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="showHydrants" type="checkbox" checked onchange="drawMap()" class="accent-[#E11D48]" />
+                <span>Hydranten</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input id="showMedical" type="checkbox" checked onchange="drawMap()" class="accent-[#E11D48]" />
+                <span>Kliniken &amp; Praxen</span>
+              </label>
+              <span class="text-tertiary font-mono text-[11px]">FW · RD · POL</span>
+            </div>
+          </div>
+
+          <div class="relative w-full overflow-hidden rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+            <canvas id="mapCanvas" width="840" height="460" class="w-full block cursor-grab active:cursor-grabbing"></canvas>
+            <div class="absolute top-3 right-3 flex flex-col gap-1.5">
+              <button onclick="zoomMap(1)" title="Hineinzoomen" class="btn-ghost w-8 h-8 flex items-center justify-center text-sm font-mono">+</button>
+              <button onclick="zoomMap(-1)" title="Herauszoomen" class="btn-ghost w-8 h-8 flex items-center justify-center text-sm font-mono">−</button>
+              <button onclick="resetView()" title="Zentrieren" class="btn-ghost w-8 h-8 flex items-center justify-center text-xs font-mono">⌖</button>
+              <button id="satBtn" onclick="toggleSatellite()" title="Satellit / Karte" class="btn-ghost px-2 h-8 flex items-center justify-center text-[10px] font-mono uppercase tracking-wider">SAT</button>
+            </div>
+          </div>
+
+          <div id="mapInfoBox" class="hidden surface-inset p-3.5 text-xs space-y-1"></div>
+
+          <div class="flex flex-wrap justify-between text-xs text-tertiary font-mono">
+            <span id="coordLabel"></span>
+            <span id="tileStatus"></span>
+          </div>
+        </section>
+      </div>
+
+      <!-- Explainable AI Box ("Warum diese Entscheidung?") -->
+      <div id="explainBox" class="hidden surface-card p-6 space-y-3 animate-enter"></div>
+
+      <!-- Comparison / Action Cards -->
+      <div id="dispatchResults" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+    </main>
+
+    <!-- VIEW 2: LIVE-TRACKING (EXTRA REITER FÜR FAHRENDE EINHEITEN FMS 3 → 4) -->
+    <section id="view-tracking" class="hidden space-y-6 animate-enter">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 surface-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="label-caps">Echtzeit-Telemetrie · 10× Zeitraffer</div>
+              <h2 class="text-lg font-bold mt-0.5">Live-Fahrzeug-Tracking</h2>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-xs font-mono text-secondary" id="trackingSummary">0 Einheiten auf Anfahrt</span>
+              <button onclick="triggerMassIncident()" class="btn-ghost px-3 py-1.5 text-xs font-medium">⚡ Großschadenslage (3 Notfälle)</button>
+            </div>
+          </div>
+          <div class="relative w-full overflow-hidden rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+            <canvas id="trackCanvas" width="840" height="460" class="w-full block"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 surface-card p-6 space-y-4">
+          <div class="pb-3 border-b divider-subtle">
+            <div class="label-caps">Anfahrt &amp; Status</div>
+            <h2 class="text-base font-bold mt-0.5">Einheiten in Bewegung</h2>
+          </div>
+          <div id="trackingList" class="space-y-3"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 2B: EXTRA GEFAHRENKARTE (BRANDRADIUS, LIVE-WIND & RAUCH-KORRIDOR) -->
+    <section id="view-hazard" class="hidden space-y-6 animate-enter">
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 surface-card p-6 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="label-caps">Nahbereich · Zoom 17 · Live-Wind</div>
+              <h2 class="text-lg font-bold mt-0.5">Gefahren- &amp; Rauchausbreitungskarte</h2>
+            </div>
+            <button onclick="toggleSatellite(); drawHazardMap();" class="btn-ghost px-3 py-1.5 text-xs font-mono">SAT / MAP</button>
+          </div>
+          <div class="relative w-full overflow-hidden rounded-xl border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E]">
+            <canvas id="hazardCanvas" width="840" height="460" class="w-full block"></canvas>
+          </div>
+        </div>
+        <div class="lg:col-span-4 surface-card p-6 space-y-4">
+          <div class="pb-3 border-b divider-subtle">
+            <div class="label-caps">Taktische Parameter</div>
+            <h2 class="text-base font-bold mt-0.5">Absperrung &amp; Löschwasser</h2>
+          </div>
+          <div id="hazardDetails" class="space-y-3 text-xs"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIEW 3: AKTIVE EINSÄTZE + GROSSSCHADENSLAGE + PROTOKOLL-EXPORT -->
+    <section id="view-active" class="hidden surface-card p-6 space-y-6 animate-enter">
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b divider-subtle">
+        <div>
+          <div class="label-caps">Live Monitor</div>
+          <h2 class="text-lg font-bold mt-0.5">Laufende Einsätze</h2>
+        </div>
+        <button onclick="triggerMassIncident()" class="btn-accent px-4 py-2 text-xs">
+          ⚡ Großschadenslage simulieren (3 Notfälle gleichzeitig)
+        </button>
+      </div>
+      <div id="activeIncidentsList" class="space-y-4"></div>
+    </section>
+
+    <!-- VIEW 4: FLOTTE -->
+    <section id="view-fleet" class="hidden surface-card p-6 space-y-6 animate-enter">
+      <div class="flex flex-wrap items-center justify-between gap-4 pb-4 border-b divider-subtle">
+        <div>
+          <div class="label-caps">OpenStreetMap Infrastruktur</div>
+          <h2 class="text-lg font-bold mt-0.5">Wachen &amp; Einsatzmittel</h2>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <label class="flex items-center gap-2 text-xs text-secondary mr-2 cursor-pointer">
+            <input id="autoSimCb" type="checkbox" checked onchange="toggleAutoSim()" class="accent-[#E11D48]" />
+            Hintergrund-Auslastung
+          </label>
+          <button onclick="simulateRandomBusy()" class="btn-ghost px-3.5 py-2 text-xs font-medium">Auslastung neu würfeln</button>
+          <button onclick="resetFleet()" class="btn-ghost px-3.5 py-2 text-xs font-medium">Alle frei melden</button>
+        </div>
+      </div>
+      <div id="fleetList" class="divide-y divide-[rgba(255,255,255,0.06)]"></div>
+    </section>
+
+    <!-- VIEW 5: BENCHMARK -->
+    <section id="view-bench" class="hidden surface-card p-6 space-y-6 animate-enter">
+      <div class="flex flex-wrap items-end justify-between gap-4 pb-4 border-b divider-subtle">
+        <div>
+          <div class="label-caps">Evaluation · Jugend forscht</div>
+          <h2 class="text-lg font-bold mt-0.5">Algorithmischer Systemvergleich</h2>
+        </div>
+        <div class="flex items-center gap-4">
+          <span class="label-caps">Szenarien</span>
+          <input id="benchN" type="range" min="10" max="100" step="10" value="50" oninput="document.getElementById('benchNVal').textContent=this.value" class="accent-[#E11D48]" />
+          <span id="benchNVal" class="text-xs font-mono w-6">50</span>
+          <button onclick="runBenchmarkUI()" class="btn-accent px-5 py-2 text-xs">Simulation starten</button>
+        </div>
+      </div>
+      <div id="benchKpis" class="grid grid-cols-2 sm:grid-cols-4 gap-4"></div>
+      <canvas id="benchCanvas" width="780" height="240" class="w-full surface-inset p-2"></canvas>
+    </section>
+
+    <!-- VIEW 6: ZENTRALE / SETTINGS -->
+    <section id="view-settings" class="hidden surface-card p-8 space-y-6 max-w-2xl animate-enter">
+      <div class="pb-4 border-b divider-subtle">
+        <div class="label-caps">Konfiguration</div>
+        <h2 class="text-lg font-bold mt-0.5">Zuständigkeitsbereich der Leitstelle</h2>
+        <p class="text-xs text-secondary mt-1">Wähle eine Stadt oder gib einen beliebigen Ort ein. Karte, Straßennetz, Kliniken, Hydranten und Wachen werden live aus OpenStreetMap geladen.</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="selectPresetCity('passau')" class="btn-ghost px-3.5 py-2 text-xs">Passau / Fürstenzell</button>
+        <button onclick="selectPresetCity('muenchen')" class="btn-ghost px-3.5 py-2 text-xs">München</button>
+        <button onclick="selectPresetCity('regensburg')" class="btn-ghost px-3.5 py-2 text-xs">Regensburg</button>
+        <button onclick="selectPresetCity('nuernberg')" class="btn-ghost px-3.5 py-2 text-xs">Nürnberg</button>
+        <button onclick="selectPresetCity('deggendorf')" class="btn-ghost px-3.5 py-2 text-xs">Deggendorf</button>
+      </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div class="space-y-2">
+          <label class="label-caps block">Ort / Stadt</label>
+          <input id="cfgName" type="text" value="Passau / Fürstenzell" placeholder="Fürstenzell, Vilshofen..." class="input-clean w-full px-3.5 py-2.5 text-xs" />
+        </div>
+        <div class="space-y-2">
+          <label class="label-caps block">Hilfsfrist (Minuten)</label>
+          <input id="cfgHilfsfrist" type="number" min="5" max="20" value="12" class="input-clean w-full px-3.5 py-2.5 text-xs font-mono" />
+        </div>
+      </div>
+      <button onclick="applySettings()" class="btn-accent w-full py-3 text-xs">Zentrale umstellen</button>
+      <div id="settingsFeedback" class="text-xs text-secondary font-mono"></div>
+    </section>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. PROJEKTION & KARTEN-TILES (OSM + SATELLIT)
+    // =========================================================================
+    const PRESET_CITIES = {
+      passau:     { name: "Passau / Fürstenzell", lat: 48.550, lon: 13.395, baseElev: 298 },
+      muenchen:   { name: "München",              lat: 48.137, lon: 11.576, baseElev: 515 },
+      regensburg: { name: "Regensburg",           lat: 49.013, lon: 12.102, baseElev: 335 },
+      nuernberg:  { name: "Nürnberg",             lat: 49.452, lon: 11.077, baseElev: 305 },
+      deggendorf: { name: "Deggendorf",           lat: 48.835, lon: 12.962, baseElev: 318 },
+    };
+
+    const CANVAS_W = 840, CANVAS_H = 460;
+    let region = { ...PRESET_CITIES.passau };
+    let hilfsfristSec = 12 * 60;
+    let viewLat = region.lat, viewLon = region.lon, viewZoom = 12;
+    let satelliteMode = false;
+    let liveWindDeg = 245, liveWindKmh = 18; // Echte Live-Windrichtung aus Open-Meteo
+
+    const tileCache = new Map();
+    let anyTileLoaded = false;
+
+    function lon2tx(lon, z) { return ((lon + 180) / 360) * Math.pow(2, z); }
+    function lat2ty(lat, z) {
+      const r = (lat * Math.PI) / 180;
+      return ((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * Math.pow(2, z);
+    }
+    function gpsToPx(lat, lon, cLat = viewLat, cLon = viewLon, z = viewZoom) {
+      const cx = lon2tx(cLon, z), cy = lat2ty(cLat, z);
+      return [(lon2tx(lon, z) - cx) * 256 + CANVAS_W / 2, (lat2ty(lat, z) - cy) * 256 + CANVAS_H / 2];
+    }
+    function pxToGps(x, y) {
+      const cx = lon2tx(viewLon, viewZoom), cy = lat2ty(viewLat, viewZoom);
+      const tx = (x - CANVAS_W / 2) / 256 + cx, ty = (y - CANVAS_H / 2) / 256 + cy;
+      const n = Math.pow(2, viewZoom);
+      return [(Math.atan(Math.sinh(Math.PI * (1 - (2 * ty) / n))) * 180) / Math.PI, (tx / n) * 360 - 180];
+    }
+    function getTile(z, tx, ty) {
+      const key = `${satelliteMode ? "sat" : "osm"}/${z}/${tx}/${ty}`;
+      if (!tileCache.has(key)) {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => { anyTileLoaded = true; drawMap(); drawTrackingMap(); drawHazardMap(); };
+        img.src = satelliteMode
+          ? `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty}/${tx}`
+          : `https://tile.openstreetmap.org/${z}/${tx}/${ty}.png`;
+        tileCache.set(key, img);
+      }
+      return tileCache.get(key);
+    }
+    function toggleSatellite() {
+      satelliteMode = !satelliteMode;
+      document.getElementById("satBtn").textContent = satelliteMode ? "MAP" : "SAT";
+      drawMap(); drawTrackingMap();
+    }
+    function haversineM(a, b) {
+      const R = 6371000, p1 = a.lat * Math.PI / 180, p2 = b.lat * Math.PI / 180;
+      const dp = (b.lat - a.lat) * Math.PI / 180, dl = (b.lon - a.lon) * Math.PI / 180;
+      const s = Math.sin(dp / 2) ** 2 + Math.cos(p1) * Math.cos(p2) * Math.sin(dl / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(s), Math.sqrt(1 - s));
+    }
+
+    // =========================================================================
+    // 2. STOPPUHR & HUD
+    // =========================================================================
+    let callTimerStart = null, callTimerInterval = null;
+    function startCallTimer() {
+      if (callTimerStart !== null) return;
+      callTimerStart = Date.now();
+      document.getElementById("callTimerDot").style.backgroundColor = "#E11D48";
+      callTimerInterval = setInterval(() => {
+        document.getElementById("callTimerText").textContent = `${((Date.now() - callTimerStart) / 1000).toFixed(1)}s`;
+      }, 150);
+    }
+    function stopCallTimer() {
+      if (callTimerStart === null) return;
+      const dur = ((Date.now() - callTimerStart) / 1000).toFixed(1);
+      clearInterval(callTimerInterval); callTimerInterval = null; callTimerStart = null;
+      document.getElementById("callTimerDot").style.backgroundColor = "#10B981";
+      document.getElementById("callTimerText").textContent = `${dur}s`;
+    }
+    function resetCallTimer() {
+      clearInterval(callTimerInterval); callTimerInterval = null; callTimerStart = null;
+      document.getElementById("callTimerDot").style.backgroundColor = "rgba(255,255,255,0.3)";
+      document.getElementById("callTimerText").textContent = "00.0s";
+    }
+
+    function updateHud() {
+      document.getElementById("hudClock").textContent = new Date().toLocaleTimeString("de-DE");
+      document.getElementById("hudRegionBadge").textContent = region.name;
+      const freeCnt = fleet.filter(v => v.status === "frei").length;
+      document.getElementById("hudFleetStatus").textContent = `${freeCnt}/${fleet.length} Einheiten frei`;
+      const badge = document.getElementById("activeCountBadge");
+      badge.textContent = activeIncidents.length;
+      badge.classList.toggle("hidden", activeIncidents.length === 0);
+    }
+
+    // =========================================================================
+    // 3. STRASSENNETZ, WACHEN & POIS
+    // =========================================================================
+    let nodes = [], edges = [], adj = [], fleet = [];
+    let pois = { hydrants: [], hospitals: [], doctors: [] };
+    let highlightedHydrants = [], nearestHospitalInfo = null, showFireHazard = false;
+    let incidentNode = 4, incidentLat = 48.5450, incidentLon = 13.4020, hasAddressIncident = false;
+    let activeWeather = "normal", lastProposal = null, lastCls = null;
+    let activeIncidents = [];
+    // Live-Tracking-Fahrten (FMS 3 Anfahrt -> FMS 4 Am Einsatzort)
+    let trackedRuns = [];
+
+    function buildRegionData(reg) {
+      const cLat = reg.lat, cLon = reg.lon, bE = reg.baseElev || 300;
+      const isPassau = reg.name.toLowerCase().includes("passau");
+      const offsets = [
+        [isPassau ? "Fürstenzell" : "West",         -0.0264, -0.0761, bE + 62],
+        [isPassau ? "Engertsham" : "Südwest",       -0.0380, -0.0390, bE + 45],
+        [isPassau ? "Neuburg/Inn" : "Südost",       -0.0385,  0.0410, bE + 20],
+        [isPassau ? "A3 Passau-Süd" : "Autobahn S", -0.0210, -0.0190, bE + 58],
+        [isPassau ? "A3 Passau-Mitte" : "Ring S",   -0.0050,  0.0070, bE + 52],
+        [isPassau ? "A3 Passau-Nord" : "Autobahn W", 0.0170, -0.0270, bE + 68],
+        [isPassau ? "Schalding" : "Nordwest",        0.0305, -0.0200, bE - 1],
+        [isPassau ? "Heining" : "Nord",              0.0290,  0.0060, bE + 7],
+        [isPassau ? "Neustift" : "Mitte-West",       0.0180,  0.0000, bE + 32],
+        [isPassau ? "Kohlbruck" : "Messe / Süd",     0.0085,  0.0175, bE + 42],
+        [isPassau ? "Haidenhof" : "Weststadt",       0.0190,  0.0360, bE + 18],
+        [isPassau ? "Klinikum" : "Klinikum",         0.0175,  0.0530, bE + 12],
+        [isPassau ? "Hauptbahnhof" : "Bahnhof",      0.0236,  0.0558, bE - 2],
+        [isPassau ? "Altstadt / Dom" : "Zentrum",    0.0242,  0.0700, bE - 3],
+        [isPassau ? "Innstadt" : "Süd-Zentrum",      0.0185,  0.0730, bE - 2],
+        [isPassau ? "Uni / Innstraße" : "Uni",       0.0165,  0.0580, bE - 1],
+        [isPassau ? "Rittsteig" : "Hügel West",      0.0060, -0.0110, bE + 74],
+        [isPassau ? "Jägerwirth" : "Außen West",    -0.0060, -0.0630, bE + 88],
+        [isPassau ? "Grubweg" : "Ost",               0.0315,  0.0790, bE + 10],
+        [isPassau ? "Auerbach" : "Mitte-Süd",        0.0090,  0.0400, bE + 25],
+      ];
+      nodes = offsets.map(([name, dLat, dLon, elev], id) => ({ id, name, lat: cLat + dLat, lon: cLon + dLon, elev }));
+
+      edges = [];
+      function link(u, v, type, speedKmh, tunnel = false, bridge = false) {
+        const distM = haversineM(nodes[u], nodes[v]) * 1.18;
+        const grade = Math.abs(nodes[v].elev - nodes[u].elev) / Math.max(distM, 1);
+        const baseTime = distM / (speedKmh / 3.6);
+        const floodProne = (Math.min(nodes[u].elev, nodes[v].elev) <= bE) && !bridge;
+        edges.push({ u, v, type, baseTime, distM, grade, tunnel, bridge, floodProne, weatherTime: baseTime, blocked: false });
+        edges.push({ u: v, v: u, type, baseTime, distM, grade, tunnel, bridge, floodProne, weatherTime: baseTime, blocked: false });
+      }
+      link(5, 4, "motorway", 120); link(4, 3, "motorway", 120); link(3, 1, "motorway", 120);
+      link(6, 7, "primary", 80); link(7, 10, "primary", 70); link(10, 12, "primary", 60, true);
+      link(12, 13, "primary", 50); link(13, 18, "primary", 60, false, true); link(13, 14, "primary", 50, false, true);
+      link(11, 15, "primary", 50, true); link(15, 14, "primary", 50, false, true);
+      link(4, 9, "primary", 80); link(9, 10, "primary", 70); link(9, 19, "primary", 70); link(19, 11, "primary", 60);
+      link(0, 3, "primary", 80); link(0, 17, "secondary", 65); link(17, 5, "secondary", 65); link(17, 16, "secondary", 60);
+      link(0, 1, "secondary", 60); link(1, 2, "secondary", 60); link(2, 4, "secondary", 60);
+      link(2, 19, "secondary", 60); link(2, 14, "secondary", 65); link(5, 6, "secondary", 60); link(5, 8, "secondary", 55);
+      link(8, 7, "residential", 40); link(8, 16, "residential", 45); link(8, 9, "residential", 40); link(16, 4, "residential", 45);
+      link(10, 11, "residential", 40); link(11, 12, "residential", 40); link(12, 15, "residential", 40);
+      link(16, 0, "residential", 45); link(19, 15, "residential", 45);
+
+      adj = Array.from({ length: nodes.length }, () => []);
+      edges.forEach((e, idx) => adj[e.u].push(idx));
+
+      const cityShort = reg.name.split("/")[0].trim();
+      fleet = [
+        { id: "HLF-FZ", name: `FF ${nodes[0].name} · HLF 20`, type: "HLF", station: `Freiwillige Feuerwehr ${nodes[0].name}`, lat: nodes[0].lat, lon: nodes[0].lon, node: 0, status: "frei", caps: ["Rettungssatz", "Wärmebildkamera", "Tauchpumpe", "Verkehrsabsicherung"] },
+        { id: "RTW-FZ", name: `RK ${nodes[0].name} · RTW`, type: "RTW", station: `Rettungswache ${nodes[0].name}`, lat: nodes[0].lat + 0.001, lon: nodes[0].lon, node: 0, status: "frei", caps: ["Defibrillator", "Traumaversorgung"] },
+        { id: "RTW-1", name: `RK ${cityShort} 71/1 · RTW`, type: "RTW", station: `Rettungswache ${nodes[11].name}`, lat: nodes[11].lat, lon: nodes[11].lon, node: 11, status: "frei", caps: ["Defibrillator", "Traumaversorgung"] },
+        { id: "NEF-1", name: `RK ${cityShort} 76/1 · NEF`, type: "NEF", station: `Rettungswache ${nodes[11].name}`, lat: nodes[11].lat, lon: nodes[11].lon, node: 11, status: "frei", caps: ["Defibrillator", "Narkose-Set", "Traumaversorgung", "Pädiatrie-Koffer"] },
+        { id: "RTW-2", name: `JUH ${cityShort} 71/2 · RTW`, type: "RTW", station: `Rettungswache ${nodes[9].name}`, lat: nodes[9].lat, lon: nodes[9].lon, node: 9, status: "frei", caps: ["Defibrillator", "Traumaversorgung", "Pädiatrie-Koffer"] },
+        { id: "HLF-1", name: `FF ${cityShort} 40/1 · HLF`, type: "HLF", station: `Hauptfeuerwache ${cityShort}`, lat: nodes[12].lat, lon: nodes[12].lon, node: 12, status: "frei", caps: ["Rettungssatz", "Wärmebildkamera", "Tauchpumpe", "Verkehrsabsicherung"] },
+        { id: "DLK-1", name: `FF ${cityShort} 30/1 · DLK`, type: "DLK", station: `Hauptfeuerwache ${cityShort}`, lat: nodes[12].lat, lon: nodes[12].lon, node: 12, status: "frei", caps: ["Drehleiter", "Wärmebildkamera"] },
+        { id: "HLF-2", name: `FF ${nodes[7].name} · HLF`, type: "HLF", station: `Freiwillige Feuerwehr ${nodes[7].name}`, lat: nodes[7].lat, lon: nodes[7].lon, node: 7, status: "frei", caps: ["Rettungssatz", "Tauchpumpe", "Verkehrsabsicherung"] },
+        { id: "POL-1", name: `PI ${cityShort} · Streife 1`, type: "Polizei", station: `Polizeiinspektion ${cityShort}`, lat: nodes[12].lat + 0.001, lon: nodes[12].lon - 0.002, node: 12, status: "frei", caps: ["Verkehrsabsicherung"] },
+        { id: "POL-2", name: `VPI ${cityShort} · Streife 2`, type: "Polizei", station: `Verkehrspolizei`, lat: nodes[4].lat, lon: nodes[4].lon, node: 4, status: "frei", caps: ["Verkehrsabsicherung"] },
+      ];
+      pois = {
+        hospitals: [{ lat: nodes[11].lat, lon: nodes[11].lon, name: `Klinikum ${cityShort}`, node: 11 }],
+        doctors: [{ lat: nodes[13].lat, lon: nodes[13].lon, name: "MVZ Zentrum" }, { lat: nodes[0].lat, lon: nodes[0].lon + 0.002, name: `Arztpraxis ${nodes[0].name}` }],
+        hydrants: nodes.map((n, idx) => ({ lat: n.lat + 0.0005, lon: n.lon - 0.0005, name: `Unterflurhydrant #${idx + 1}` })),
+      };
+
+      incidentNode = 4; incidentLat = nodes[4].lat; incidentLon = nodes[4].lon; hasAddressIncident = false;
+      highlightedHydrants = []; nearestHospitalInfo = null; showFireHazard = false;
+      viewLat = reg.lat + 0.008; viewLon = reg.lon + 0.005; viewZoom = 12;
+
+      renderFleet(); updateHud();
+      fetchRealStations(reg.lat, reg.lon);
+      fetchLiveWeather(reg.lat, reg.lon).then(lw => { document.getElementById("hudWeatherBadge").textContent = lw.text; });
+    }
+
+    async function fetchRealStations(lat, lon) {
+      const q = `[out:json][timeout:15];(
+        nwr["amenity"="fire_station"](around:9000,${lat},${lon});
+        nwr["emergency"="ambulance_station"](around:9000,${lat},${lon});
+        nwr["amenity"="police"](around:9000,${lat},${lon});
+        nwr["amenity"="hospital"](around:9000,${lat},${lon});
+        nwr["amenity"~"doctors|clinic"](around:9000,${lat},${lon});
+        node["emergency"="fire_hydrant"](around:4500,${lat},${lon});
+      );out center;`;
+      try {
+        const resp = await fetch("https://overpass-api.de/api/interpreter", { method: "POST", body: "data=" + encodeURIComponent(q) });
+        const els = (await resp.json()).elements || [];
+        if (!els.length) return;
+        const realFleet = [];
+        const newPois = { hydrants: [], hospitals: [], doctors: [] };
+        let fIdx = 0, mIdx = 0, pIdx = 0;
+        for (const el of els) {
+          const tags = el.tags || {};
+          const slat = el.lat ?? el.center?.lat, slon = el.lon ?? el.center?.lon;
+          if (!slat || !slon) continue;
+          const sname = tags.name || tags.operator || "Wache";
+          if (tags.emergency === "fire_hydrant") { newPois.hydrants.push({ lat: slat, lon: slon, name: tags["fire_hydrant:type"] || "Hydrant" }); continue; }
+          if (tags.amenity === "doctors" || tags.amenity === "clinic") { newPois.doctors.push({ lat: slat, lon: slon, name: sname }); continue; }
+          let bestN = 0, bestD = Infinity;
+          for (const n of nodes) { const d = haversineM({ lat: slat, lon: slon }, n); if (d < bestD) { bestD = d; bestN = n.id; } }
+          if (tags.amenity === "hospital") {
+            newPois.hospitals.push({ lat: slat, lon: slon, name: sname, node: bestN });
+            mIdx++;
+            realFleet.push({ id: `NEF-${mIdx}`, name: `${sname} · NEF`, type: "NEF", station: sname, lat: slat, lon: slon, node: bestN, status: "frei", caps: ["Defibrillator", "Narkose-Set", "Traumaversorgung", "Pädiatrie-Koffer"] });
+          } else if (tags.amenity === "fire_station") {
+            fIdx++;
+            realFleet.push({ id: `HLF-${fIdx}`, name: `${sname} · HLF`, type: "HLF", station: sname, lat: slat, lon: slon, node: bestN, status: "frei", caps: ["Rettungssatz", "Wärmebildkamera", "Tauchpumpe", "Verkehrsabsicherung"] });
+            if (sname.toLowerCase().includes("passau") || fIdx === 1) {
+              realFleet.push({ id: `DLK-${fIdx}`, name: `${sname} · DLK`, type: "DLK", station: sname, lat: slat, lon: slon, node: bestN, status: "frei", caps: ["Drehleiter", "Wärmebildkamera"] });
+            }
+          } else if (tags.emergency === "ambulance_station") {
+            mIdx++;
+            const caps = mIdx % 2 === 1 ? ["Defibrillator", "Traumaversorgung", "Pädiatrie-Koffer"] : ["Defibrillator", "Traumaversorgung"];
+            realFleet.push({ id: `RTW-${mIdx}`, name: `${sname} · RTW`, type: "RTW", station: sname, lat: slat, lon: slon, node: bestN, status: "frei", caps });
+          } else if (tags.amenity === "police") {
+            pIdx++;
+            realFleet.push({ id: `POL-${pIdx}`, name: `${sname} · Streife`, type: "Polizei", station: sname, lat: slat, lon: slon, node: bestN, status: "frei", caps: ["Verkehrsabsicherung"] });
+          }
+        }
+        if (realFleet.length >= 3) {
+          fleet = realFleet;
+          if (newPois.hydrants.length) pois.hydrants = newPois.hydrants;
+          if (newPois.hospitals.length) pois.hospitals = newPois.hospitals;
+          if (newPois.doctors.length) pois.doctors = newPois.doctors;
+          simulateRandomBusy();
+        }
+      } catch (_) {}
+    }
+
+    function applyWeather(mode) {
+      for (const e of edges) {
+        e.blocked = false;
+        if (mode === "normal") e.weatherTime = e.baseTime;
+        else if (mode === "ice_snow") {
+          let f = 0.78;
+          if (e.type === "residential") f *= 0.60;
+          if (e.grade >= 0.015) f *= 0.45;
+          e.weatherTime = e.baseTime / f;
+        } else if (mode === "flood_storm") {
+          if (e.tunnel) { e.weatherTime = Infinity; e.blocked = true; }
+          else if (e.floodProne) e.weatherTime = e.baseTime / 0.28;
+          else e.weatherTime = e.baseTime / 0.85;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 4. KI-ANALYSE, A* & MATCHING
+    // =========================================================================
+    function parseNotes(text) {
+      const t = text.toLowerCase();
+      const tags = [];
+      let cat = "Verkehrsunfall (PKW)";
+      if (/lkw|sattelzug|schwerer unfall/.test(t)) cat = "Verkehrsunfall (LKW / Schwer)";
+      else if (/brand|feuer|flammen|rauch|brennt/.test(t)) cat = "Gebäudebrand";
+      else if (/herzinfarkt|reanimation|herz|atmet nicht|bewusstlos/.test(t)) cat = "Medizinischer Notfall (Herzinfarkt)";
+      else if (/hochwasser|überflut|keller|wasser|sturm/.test(t)) cat = "Unwetter- / Wasserschaden";
+      tags.push(cat);
+
+      const mInj = t.match(/(\d+)\s*(verletz|person|opfer|patient|kinder)/);
+      const injured = mInj ? parseInt(mInj[1], 10) : (cat === "Unwetter- / Wasserschaden" ? 0 : 1);
+      if (injured > 0) tags.push(`${injured} Verletzte`);
+
+      const children = /kind|baby|säugling|kleinkind|schüler/.test(t);
+      if (children) tags.push("Pädiatrie-Indikation");
+
+      const conds = [];
+      if (/eingeklemmt|klemmt/.test(t)) { conds.push("Eingeklemmte Person"); tags.push("Rettungssatz"); }
+      if (/bewusstlos|reanimation|atmet nicht/.test(t)) { conds.push("Bewusstlos / Reanimation"); tags.push("Reanimation / NEF"); }
+      if (/blut|polytrauma/.test(t)) { conds.push("Stark blutend"); tags.push("Polytrauma"); }
+      if (/keller|überflut|unter wasser/.test(t)) { conds.push("Überflutung"); tags.push("Tauchpumpe"); }
+
+      let weather = "normal";
+      if (/glatteis|schnee|eis|glatt/.test(t)) weather = "ice_snow";
+      else if (/starkregen|hochwasser|unwetter|überflut/.test(t)) weather = "flood_storm";
+
+      let matchedNode = null;
+      for (const n of nodes) {
+        const key = n.name.toLowerCase().split("/")[0].trim();
+        if (key.length >= 3 && t.includes(key)) { matchedNode = n.id; break; }
+      }
+      return { cat, injured, children, conds, weather, matchedNode, tags };
+    }
+
+    function computeReq(p) {
+      const types = {}, caps = new Set();
+      const need = (t, c) => { types[t] = Math.max(types[t] || 0, c); };
+      if (p.cat === "Verkehrsunfall (PKW)") { need("RTW", Math.max(1, Math.ceil(p.injured / 2))); need("HLF", 1); need("Polizei", 1); caps.add("Verkehrsabsicherung"); caps.add("Traumaversorgung"); }
+      else if (p.cat === "Verkehrsunfall (LKW / Schwer)") { need("RTW", Math.max(1, Math.ceil(p.injured / 2))); need("NEF", 1); need("HLF", 1); need("Polizei", 1); ["Rettungssatz", "Verkehrsabsicherung", "Traumaversorgung", "Narkose-Set", "Defibrillator"].forEach(x => caps.add(x)); }
+      else if (p.cat === "Medizinischer Notfall (Herzinfarkt)") { need("RTW", Math.max(1, p.injured)); need("NEF", 1); ["Defibrillator", "Narkose-Set"].forEach(x => caps.add(x)); }
+      else if (p.cat === "Gebäudebrand") { need("HLF", 1); need("DLK", 1); need("RTW", Math.max(1, p.injured)); ["Wärmebildkamera", "Drehleiter"].forEach(x => caps.add(x)); }
+      else { need("HLF", 1); caps.add("Tauchpumpe"); if (p.injured > 0) need("RTW", Math.max(1, Math.ceil(p.injured / 2))); }
+
+      if (p.children) { caps.add("Pädiatrie-Koffer"); need("RTW", Math.max(1, types.RTW || 0)); }
+      if (p.conds.includes("Eingeklemmte Person")) { need("HLF", 1); need("NEF", 1); caps.add("Rettungssatz"); caps.add("Narkose-Set"); }
+      if (p.conds.includes("Bewusstlos / Reanimation")) { need("NEF", 1); need("RTW", Math.max(1, types.RTW || 0)); caps.add("Defibrillator"); caps.add("Narkose-Set"); }
+      if (p.conds.includes("Stark blutend")) { need("NEF", 1); caps.add("Traumaversorgung"); }
+      if (p.conds.includes("Überflutung")) { need("HLF", 1); caps.add("Tauchpumpe"); }
+      return { types, caps };
+    }
+
+    function astar(start, goal, useWeather) {
+      const h = (n) => haversineM(nodes[n], nodes[goal]) / (140 / 3.6);
+      const open = [{ n: start, f: h(start) }], g = { [start]: 0 }, came = {}, vis = new Set();
+      while (open.length) {
+        open.sort((a, b) => a.f - b.f);
+        const { n: cur } = open.shift();
+        if (vis.has(cur)) continue;
+        if (cur === goal) {
+          const path = [cur]; let x = cur;
+          while (came[x] !== undefined) { x = came[x]; path.push(x); }
+          path.reverse();
+          return { found: true, path, timeSec: g[goal] };
+        }
+        vis.add(cur);
+        for (const eIdx of adj[cur]) {
+          const e = edges[eIdx], w = useWeather ? e.weatherTime : e.baseTime;
+          if (!isFinite(w)) continue;
+          const ng = g[cur] + w;
+          if (ng < (g[e.v] ?? Infinity)) { g[e.v] = ng; came[e.v] = cur; open.push({ n: e.v, f: ng + h(e.v) }); }
+        }
+      }
+      return { found: false, path: [], timeSec: Infinity };
+    }
+
+    function evalWeatherPath(path) {
+      let t = 0;
+      for (let i = 0; i < path.length - 1; i++) {
+        const eIdx = adj[path[i]].find(idx => edges[idx].v === path[i + 1]);
+        if (eIdx === undefined || !isFinite(edges[eIdx].weatherTime)) return { timeSec: Infinity, blocked: true };
+        t += edges[eIdx].weatherTime;
+      }
+      return { timeSec: t, blocked: false };
+    }
+
+    function covers(vehs, req) {
+      const cnt = {}, have = new Set();
+      for (const v of vehs) { cnt[v.type] = (cnt[v.type] || 0) + 1; v.caps.forEach(c => have.add(c)); }
+      for (const [t, n] of Object.entries(req.types)) if ((cnt[t] || 0) < n) return false;
+      for (const c of req.caps) if (!have.has(c)) return false;
+      return true;
+    }
+
+    function dispatchIER(target, curFleet, req) {
+      const t0 = performance.now();
+      const cand = curFleet.filter(v => v.status === "frei")
+        .map(v => ({ v, r: astar(v.node, target, true) }))
+        .filter(x => x.r.found && isFinite(x.r.timeSec))
+        .sort((a, b) => a.r.timeSec - b.r.timeSec);
+      let best = null, bestM = Infinity;
+      const neededTotal = Math.min(cand.length, Math.max(4, Object.values(req.types).reduce((a, b) => a + b, 0) + 1));
+      function comb(start, k, chosen) {
+        if (chosen.length === k) {
+          const m = Math.max(...chosen.map(x => x.r.timeSec));
+          if (m < bestM && covers(chosen.map(x => x.v), req)) { bestM = m; best = [...chosen]; }
+          return;
+        }
+        for (let i = start; i < cand.length; i++) {
+          if (cand[i].r.timeSec >= bestM) break;
+          chosen.push(cand[i]); comb(i + 1, k, chosen); chosen.pop();
+        }
+      }
+      for (let k = 1; k <= neededTotal; k++) comb(0, k, []);
+      return { success: !!best, dispatched: best || [], makespan: bestM, ms: performance.now() - t0 };
+    }
+
+    function dispatchClassical(target, curFleet, req) {
+      const free = curFleet.filter(v => v.status === "frei")
+        .sort((a, b) => haversineM(nodes[a.node], nodes[target]) - haversineM(nodes[b.node], nodes[target]));
+      const need = { ...req.types }, sel = [];
+      for (const v of free) if ((need[v.type] || 0) > 0) { sel.push(v); need[v.type]--; }
+      let blockedAny = false, maxT = 0;
+      const dispatched = sel.map(v => {
+        const r = astar(v.node, target, false);
+        const ev = r.found ? evalWeatherPath(r.path) : { timeSec: Infinity, blocked: true };
+        if (ev.blocked) blockedAny = true;
+        maxT = Math.max(maxT, ev.timeSec);
+        return { v, r, realTime: ev.timeSec, blocked: ev.blocked };
+      });
+      return { success: covers(sel, req) && !blockedAny, dispatched, makespan: blockedAny ? Infinity : maxT, blockedAny, okCov: covers(sel, req) };
+    }
+
+    // =========================================================================
+    // 5. HYDRANTEN, RAUCH/WINDRICHTUNG (FEATURE 3), KLINIK & EXPLAINABLE AI (FEATURE 4)
+    // =========================================================================
+    function degToCompass(deg) {
+      const dirs = ["N", "NO", "O", "SO", "S", "SW", "W", "NW"];
+      return dirs[Math.round(((deg % 360) / 45)) % 8];
+    }
+
+    function computeTacticalExtras(parsed) {
+      highlightedHydrants = [];
+      nearestHospitalInfo = null;
+      showFireHazard = (parsed.cat === "Gebäudebrand");
+      const blocks = [];
+
+      if (showFireHazard) {
+        const smokeToDeg = (liveWindDeg + 180) % 360;
+        blocks.push(`
+          <div class="surface-inset p-3.5 text-xs space-y-1">
+            <div class="label-caps">Gefahren- &amp; Rauchkorridor (Live-Wind)</div>
+            <div class="flex justify-between"><span>Absperrradius</span><span class="font-mono text-secondary">50m / 100m</span></div>
+            <div class="flex justify-between"><span>Rauchausbreitung</span><span class="font-mono text-[#E11D48]">Richtung ${degToCompass(smokeToDeg)} (${Math.round(smokeToDeg)}° · ${liveWindKmh} km/h)</span></div>
+          </div>
+        `);
+        if (pois.hydrants.length > 0) {
+          const sortedH = pois.hydrants
+            .map(h => ({ ...h, dist: Math.round(haversineM({ lat: incidentLat, lon: incidentLon }, h)) }))
+            .sort((a, b) => a.dist - b.dist)
+            .slice(0, 3);
+          highlightedHydrants = sortedH;
+          blocks.push(`
+            <div class="surface-inset p-3.5 text-xs space-y-1.5">
+              <div class="label-caps">Löschwasser · 3 Nächste Hydranten</div>
+              ${sortedH.map((h, i) => `<div class="flex justify-between"><span>${i + 1}. ${h.name}</span><span class="font-mono text-secondary">${h.dist} m</span></div>`).join("")}
+            </div>
+          `);
+        }
+      }
+
+      if (parsed.injured > 0 && pois.hospitals.length > 0) {
+        let bestH = null, bestTime = Infinity;
+        for (const h of pois.hospitals) {
+          let hNode = h.node;
+          if (hNode === undefined) {
+            let bd = Infinity;
+            for (const n of nodes) { const d = haversineM(h, n); if (d < bd) { bd = d; hNode = n.id; } }
+          }
+          const r = astar(incidentNode, hNode, true);
+          const tSec = r.found ? r.timeSec : haversineM({ lat: incidentLat, lon: incidentLon }, h) / 14;
+          if (tSec < bestTime) { bestTime = tSec; bestH = h; }
+        }
+        if (bestH) {
+          nearestHospitalInfo = { ...bestH, timeSec: bestTime };
+          blocks.push(`
+            <div class="surface-inset p-3.5 text-xs space-y-1">
+              <div class="label-caps">Zielklinik · Patiententransport</div>
+              <div class="flex justify-between items-center"><span class="font-medium">${bestH.name}</span><span class="font-mono text-secondary">${fmtTime(bestTime)}</span></div>
+            </div>
+          `);
+        }
+      }
+      document.getElementById("tacticalExtras").innerHTML = blocks.join("");
+    }
+
+    function renderExplainableAI(parsed, req, ier, cls) {
+      const box = document.getElementById("explainBox");
+      const reasons = [];
+      if (cls.blockedAny) {
+        reasons.push("Wetter-Routing aktiv: Überflutete Unterführungen wurden im A*-Graphen mit Gewicht ∞ gesperrt und automatisch umfahren.");
+      } else if (activeWeather === "ice_snow") {
+        reasons.push("Glätte-Anpassung: Steile Abschnitte (>4 %) und ungeräumte Nebenstraßen wurden im Routing abgewertet.");
+      } else {
+        reasons.push("Echtzeit-Wetterprüfung ohne kritische Straßensperrungen — optimale A*-Schnellroute gewählt.");
+      }
+      if (!cls.okCov) {
+        reasons.push(`Ausstattungs-Matching: Die herkömmliche Leitstelle hätte ein Fahrzeug ohne benötigte Spezialausstattung (${[...req.caps].join(", ")}) geschickt — IER deckt 100 % ab.`);
+      } else {
+        reasons.push(`Vollständige Bedarfsdeckung: Alle geforderten Sets (${[...req.caps].join(", ")}) sind auf den disponierten Einheiten vorhanden.`);
+      }
+      if (isFinite(ier.makespan) && isFinite(cls.makespan) && ier.makespan < cls.makespan) {
+        reasons.push(`Zeitgewinn: Der Makespan (Ankunft aller Kräfte) sinkt um ${Math.round(cls.makespan - ier.makespan)} Sekunden gegenüber dem Standardverfahren.`);
+      }
+      if (showFireHazard) {
+        reasons.push(`Gefahrenlage Brand: Absperrradius (50m/100m), 3 nächste Hydranten und Rauchkorridor aus Live-Windrichtung (${degToCompass((liveWindDeg + 180) % 360)}) berechnet.`);
+      }
+
+      box.classList.remove("hidden");
+      box.innerHTML = `
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="label-caps">Explainable AI · Entscheidungsbegründung</div>
+            <h3 class="text-sm font-bold mt-0.5">Warum hat IER genau diese Kombination gewählt?</h3>
+          </div>
+          <span class="font-mono text-[11px] text-tertiary">Transparenz-Modus</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
+          ${reasons.map((r, i) => `
+            <div class="surface-inset p-3 text-xs text-secondary flex gap-2.5">
+              <span class="font-mono text-white">0${i + 1}</span>
+              <span>${r}</span>
+            </div>
+          `).join("")}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // 6. ALARMIEREN, LIVE-TRACKING (FEATURE 2), MANV-STRESSTEST (FEATURE 5) & PROTOKOLL (FEATURE 6)
+    // =========================================================================
+    function createAlarmFromProposal(proposal, addrLabel, incLat, incLon, incNode, hospName) {
+      const incId = "EIN-" + String(100 + activeIncidents.length + 1);
+      const unitIds = [];
+      for (const d of proposal.ier.dispatched) {
+        d.v.status = "besetzt";
+        d.v.busyReason = proposal.parsed.cat;
+        d.v.busyWhere = addrLabel;
+        d.v.busyCrew = CREW_INFO[d.v.type] || "Einsatzteam";
+        d.v.busySinceMs = Date.now();
+        d.v.busyEstTotalMin = 25;
+        unitIds.push(d.v.id);
+
+        // Live-Tracking-Fahrt starten (10x Zeitraffer für spannende Live-Demo)
+        const coords = d.r.path.map(nid => ({ lat: nodes[nid].lat, lon: nodes[nid].lon }));
+        coords.push({ lat: incLat, lon: incLon });
+        trackedRuns.push({
+          incId, vehicleId: d.v.id, name: d.v.name, type: d.v.type,
+          coords, totalSimSec: Math.max(15, d.r.timeSec / 10),
+          realSec: d.r.timeSec, startedMs: Date.now(), arrived: false,
+          curLat: coords[0].lat, curLon: coords[0].lon,
+        });
+      }
+
+      activeIncidents.unshift({
+        id: incId, category: proposal.parsed.cat, address: addrLabel,
+        lat: incLat, lon: incLon, node: incNode, startTimeMs: Date.now(),
+        unitIds, hospital: hospName, makespanSec: proposal.ier.makespan,
+        weather: activeWeather,
+      });
+    }
+
+    function confirmAlarm() {
+      if (!lastProposal || !lastProposal.ier.dispatched.length) return;
+      stopCallTimer();
+      const addrLabel = document.getElementById("addressInput").value.trim() || nodes[incidentNode].name;
+      createAlarmFromProposal(
+        lastProposal, addrLabel, incidentLat, incidentLon, incidentNode,
+        nearestHospitalInfo ? nearestHospitalInfo.name : null
+      );
+      renderFleet(); renderActiveIncidents(); updateHud(); drawMap(); drawTrackingMap();
+      switchTab("tracking"); // Direkt zum neuen Live-Tracking-Reiter wechseln!
+    }
+
+    // FEATURE 5: Großschadenslage / Unwetter-Stresstest (3 Notfälle gleichzeitig)
+    function triggerMassIncident() {
+      applyWeather("flood_storm");
+      activeWeather = "flood_storm";
+      const scenarios = [
+        { node: 4,  text: "LKW Unfall, 2 Verletzte, eingeklemmt, Starkregen" },
+        { node: 13, text: "Wohnungsbrand, 1 Person bewusstlos, Rauch" },
+        { node: 0,  text: "Keller überflutet, Starkregen" },
+      ];
+      for (const sc of scenarios) {
+        const parsed = parseNotes(sc.text);
+        const req = computeReq(parsed);
+        const ier = dispatchIER(sc.node, fleet, req);
+        if (ier.dispatched.length > 0) {
+          const n = nodes[sc.node];
+          createAlarmFromProposal({ parsed, req, ier }, `Großlage · ${n.name}`, n.lat, n.lon, sc.node, pois.hospitals[0]?.name || null);
+        }
+      }
+      renderFleet(); renderActiveIncidents(); updateHud(); drawMap(); drawTrackingMap();
+      switchTab("tracking");
+    }
+
+    // FEATURE 6: Einsatzprotokoll exportieren (sauberes druckbares HTML-Protokoll)
+    function exportProtocol(incIdx = null) {
+      let title, addr, cat, units, makespan, weatherStr, hosp;
+      if (incIdx !== null && activeIncidents[incIdx]) {
+        const inc = activeIncidents[incIdx];
+        title = inc.id; addr = inc.address; cat = inc.category;
+        units = inc.unitIds.map(id => fleet.find(v => v.id === id)?.name || id);
+        makespan = fmtTime(inc.makespanSec || 0); weatherStr = inc.weather; hosp = inc.hospital || "Keine";
+      } else if (lastProposal) {
+        title = "EINSATZVORSCHLAG";
+        addr = document.getElementById("addressInput").value.trim() || nodes[incidentNode].name;
+        cat = lastProposal.parsed.cat;
+        units = lastProposal.ier.dispatched.map(d => `${d.v.name} (${fmtTime(d.r.timeSec)})`);
+        makespan = fmtTime(lastProposal.ier.makespan); weatherStr = activeWeather;
+        hosp = nearestHospitalInfo ? nearestHospitalInfo.name : "Keine";
+      } else return;
+
+      const html = `<!DOCTYPE html><html lang="de"><head><meta charset="UTF-8"><title>IER Protokoll ${title}</title>
+        <style>body{font-family:system-ui,sans-serif;max-width:720px;margin:40px auto;color:#111;line-height:1.6}
+        h1{margin:0 0 4px} .meta{color:#555;font-size:13px;border-bottom:1px solid #ddd;padding-bottom:12px;margin-bottom:20px}
+        .box{border:1px solid #ddd;border-radius:8px;padding:14px;margin-bottom:14px} .lbl{font-size:11px;text-transform:uppercase;color:#666;letter-spacing:.08em}</style>
+        </head><body>
+        <h1>IER — Einsatzprotokoll (${title})</h1>
+        <div class="meta">Erstellt: ${new Date().toLocaleString("de-DE")} · Zentrale: ${region.name} · Gesetzl. Hilfsfrist: ${hilfsfristSec / 60} Min</div>
+        <div class="box"><div class="lbl">Einsatzstichwort &amp; Ort</div><b>${cat}</b><br>${addr}</div>
+        <div class="box"><div class="lbl">Wetter &amp; Eintreffzeit (Makespan)</div>Modus: ${weatherStr} · Eintreffzeit komplett: <b>${makespan}</b> · Zielklinik: ${hosp}</div>
+        <div class="box"><div class="lbl">Disponierte Einsatzmittel</div><ul>${units.map(u => `<li>${u}</li>`).join("")}</ul></div>
+        </body></html>`;
+      const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `IER_Protokoll_${title.replace(/[^a-zA-Z0-9-]/g, "_")}.html`;
+      a.click();
+    }
+
+    function reinforceIncident(idx, vType) {
+      const inc = activeIncidents[idx];
+      if (!inc) return;
+      const free = fleet.filter(v => v.status === "frei" && v.type === vType)
+        .map(v => ({ v, r: astar(v.node, inc.node, true) }))
+        .sort((a, b) => a.r.timeSec - b.r.timeSec);
+      if (!free.length) return;
+      const pick = free[0].v, r = free[0].r;
+      pick.status = "besetzt"; pick.busyReason = `Nachalarmierung · ${inc.id}`;
+      pick.busyWhere = inc.address; pick.busyCrew = CREW_INFO[pick.type] || "Besatzung";
+      pick.busySinceMs = Date.now(); pick.busyEstTotalMin = 25;
+      inc.unitIds.push(pick.id);
+
+      const coords = r.path.map(nid => ({ lat: nodes[nid].lat, lon: nodes[nid].lon }));
+      coords.push({ lat: inc.lat, lon: inc.lon });
+      trackedRuns.push({
+        incId: inc.id, vehicleId: pick.id, name: pick.name, type: pick.type,
+        coords, totalSimSec: Math.max(15, r.timeSec / 10), realSec: r.timeSec,
+        startedMs: Date.now(), arrived: false, curLat: coords[0].lat, curLon: coords[0].lon,
+      });
+      renderFleet(); renderActiveIncidents(); updateHud(); drawMap(); drawTrackingMap();
+    }
+
+    function closeIncident(idx) {
+      const inc = activeIncidents[idx];
+      if (!inc) return;
+      for (const uid of inc.unitIds) {
+        const v = fleet.find(x => x.id === uid);
+        if (v) clearVehicleBusy(v);
+      }
+      trackedRuns = trackedRuns.filter(r => r.incId !== inc.id);
+      activeIncidents.splice(idx, 1);
+      renderFleet(); renderActiveIncidents(); updateHud(); drawMap(); drawTrackingMap();
+    }
+
+    function renderActiveIncidents() {
+      const box = document.getElementById("activeIncidentsList");
+      if (!activeIncidents.length) {
+        box.innerHTML = `<div class="text-xs text-tertiary py-10 text-center">Keine aktiven Einsätze. Starte links eine Alarmierung oder teste eine Großschadenslage.</div>`;
+        return;
+      }
+      box.innerHTML = activeIncidents.map((inc, idx) => {
+        const sec = Math.floor((Date.now() - inc.startTimeMs) / 1000);
+        const dur = `${Math.floor(sec / 60)}m ${String(sec % 60).padStart(2, "0")}s`;
+        const units = inc.unitIds.map(id => fleet.find(v => v.id === id)).filter(Boolean);
+        return `
+          <div class="surface-inset p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="w-2 h-2 rounded-full bg-[#E11D48]"></span>
+                <span class="font-mono text-xs text-secondary">${inc.id}</span>
+                <span class="text-sm font-bold">${inc.category}</span>
+                <span class="text-xs text-secondary">— ${inc.address}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-mono text-secondary mr-1">${dur}</span>
+                <button onclick="exportProtocol(${idx})" class="btn-ghost px-3 py-1.5 text-xs">Protokoll</button>
+                <button onclick="closeIncident(${idx})" class="btn-ghost px-3 py-1.5 text-xs font-medium">Einsatz beenden</button>
+              </div>
+            </div>
+            ${inc.hospital ? `<div class="text-xs text-secondary">Zielklinik: <span class="text-white">${inc.hospital}</span></div>` : ""}
+            <div class="flex flex-wrap gap-2 text-xs">
+              ${units.map(u => `<span class="px-2.5 py-1 rounded-lg border border-[rgba(255,255,255,0.08)] bg-[#141414] font-mono text-[11px]">${u.name}</span>`).join("")}
+            </div>
+            <div class="flex flex-wrap items-center gap-2 pt-3 border-t divider-subtle text-xs">
+              <span class="label-caps mr-2">Nachalarmieren</span>
+              <button onclick="reinforceIncident(${idx}, 'RTW')" class="btn-ghost px-2.5 py-1 text-xs">+ RTW</button>
+              <button onclick="reinforceIncident(${idx}, 'NEF')" class="btn-ghost px-2.5 py-1 text-xs">+ NEF</button>
+              <button onclick="reinforceIncident(${idx}, 'HLF')" class="btn-ghost px-2.5 py-1 text-xs">+ HLF</button>
+              <button onclick="reinforceIncident(${idx}, 'DLK')" class="btn-ghost px-2.5 py-1 text-xs">+ DLK</button>
+              <button onclick="reinforceIncident(${idx}, 'Polizei')" class="btn-ghost px-2.5 py-1 text-xs">+ Polizei</button>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    // =========================================================================
+    // 7. LIVE-TRACKING ANIMATION LOOP (EXTRA REITER)
+    // =========================================================================
+    function updateTrackedPositions() {
+      const now = Date.now();
+      for (const run of trackedRuns) {
+        const elapsed = (now - run.startedMs) / 1000;
+        const frac = Math.min(1, elapsed / run.totalSimSec);
+        run.arrived = frac >= 1;
+        run.remRealSec = Math.max(0, Math.round(run.realSec * (1 - frac)));
+        const segs = run.coords.length - 1;
+        if (segs <= 0) { run.curLat = run.coords[0].lat; run.curLon = run.coords[0].lon; continue; }
+        const pos = frac * segs;
+        const idx = Math.min(segs - 1, Math.floor(pos));
+        const localT = pos - idx;
+        run.curLat = run.coords[idx].lat + (run.coords[idx + 1].lat - run.coords[idx].lat) * localT;
+        run.curLon = run.coords[idx].lon + (run.coords[idx + 1].lon - run.coords[idx].lon) * localT;
+      }
+    }
+
+    function drawTrackingMap() {
+      const canvas = document.getElementById("trackCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const tLat = region.lat + 0.008, tLon = region.lon + 0.005, tZoom = 12;
+      ctx.fillStyle = "#0E0E0E"; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      const cx = lon2tx(tLon, tZoom), cy = lat2ty(tLat, tZoom);
+      const minX = Math.floor(cx - CANVAS_W / 512) - 1, maxX = Math.floor(cx + CANVAS_W / 512) + 1;
+      const minY = Math.floor(cy - CANVAS_H / 512) - 1, maxY = Math.floor(cy + CANVAS_H / 512) + 1;
+      ctx.save();
+      if (!satelliteMode) ctx.filter = "grayscale(45%) brightness(58%)";
+      for (let tx = minX; tx <= maxX; tx++) {
+        for (let ty = minY; ty <= maxY; ty++) {
+          const img = getTile(tZoom, tx, ty);
+          if (img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, (tx - cx) * 256 + CANVAS_W / 2, (ty - cy) * 256 + CANVAS_H / 2, 256, 256);
+          }
+        }
+      }
+      ctx.restore();
+
+      // Routen & aktive Einsatzstellen
+      for (const run of trackedRuns) {
+        ctx.strokeStyle = run.arrived ? "rgba(255,255,255,0.22)" : "rgba(225,29,72,0.55)";
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        run.coords.forEach((p, i) => {
+          const [x, y] = gpsToPx(p.lat, p.lon, tLat, tLon, tZoom);
+          i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+      for (const inc of activeIncidents) {
+        const [ix, iy] = gpsToPx(inc.lat, inc.lon, tLat, tLon, tZoom);
+        ctx.fillStyle = "rgba(225,29,72,0.25)";
+        ctx.beginPath(); ctx.arc(ix, iy, 16, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#E11D48";
+        ctx.beginPath(); ctx.arc(ix, iy, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+
+      // Bewegende Fahrzeuge
+      ctx.font = "600 9px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      for (const run of trackedRuns) {
+        const [x, y] = gpsToPx(run.curLat, run.curLon, tLat, tLon, tZoom);
+        const tag = (run.type === "HLF" || run.type === "DLK") ? "FW" : (run.type === "Polizei" ? "POL" : "RD");
+        ctx.fillStyle = run.arrived ? "#141414" : "#E11D48";
+        ctx.strokeStyle = "#FAFAFA"; ctx.lineWidth = 1.4;
+        ctx.beginPath(); ctx.roundRect(x - 14, y - 9, 28, 18, 5); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#FAFAFA";
+        ctx.fillText(tag, x, y + 0.5);
+      }
+      ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+
+      // Seitenliste aktualisieren
+      const enRoute = trackedRuns.filter(r => !r.arrived).length;
+      document.getElementById("trackingSummary").textContent = `${enRoute} auf Anfahrt · ${trackedRuns.length - enRoute} am Einsatzort`;
+      const listEl = document.getElementById("trackingList");
+      if (!trackedRuns.length) {
+        listEl.innerHTML = `<div class="text-xs text-tertiary py-8 text-center">Keine Einheiten in Bewegung. Alarmiere einen Einsatz oder starte eine Großschadenslage.</div>`;
+      } else {
+        listEl.innerHTML = trackedRuns.map(r => `
+          <div class="surface-inset p-3.5 text-xs space-y-1.5">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold text-white">${r.name}</span>
+              <span class="font-mono text-[11px] px-2 py-0.5 rounded ${r.arrived ? "bg-[rgba(255,255,255,0.08)] text-white" : "bg-[#E11D48] text-white"}">
+                ${r.arrived ? "FMS 4 · Vor Ort" : "FMS 3 · Anfahrt"}
+              </span>
+            </div>
+            <div class="flex justify-between text-secondary font-mono text-[11px]">
+              <span>${r.incId}</span>
+              <span>${r.arrived ? "Angekommen" : `ETA ${fmtTime(r.remRealSec)}`}</span>
+            </div>
+          </div>
+        `).join("");
+      }
+    }
+
+    setInterval(() => {
+      updateHud();
+      updateTrackedPositions();
+      if (!document.getElementById("view-tracking").classList.contains("hidden")) drawTrackingMap();
+      if (!document.getElementById("view-active").classList.contains("hidden")) renderActiveIncidents();
+    }, 350);
+
+    // =========================================================================
+    // 8. HAUPTKARTE (INKL. BRAND-GEFAHRENRADIUS & RAUCH-KORRIDOR IN WINDRICHTUNG)
+    // =========================================================================
+    function fmtTime(s) {
+      if (!isFinite(s)) return "Blockiert (∞)";
+      return `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, "0")}s`;
+    }
+
+    function drawMap() {
+      const canvas = document.getElementById("mapCanvas");
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#0E0E0E"; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      const cx = lon2tx(viewLon, viewZoom), cy = lat2ty(viewLat, viewZoom);
+      const minX = Math.floor(cx - CANVAS_W / 512) - 1, maxX = Math.floor(cx + CANVAS_W / 512) + 1;
+      const minY = Math.floor(cy - CANVAS_H / 512) - 1, maxY = Math.floor(cy + CANVAS_H / 512) + 1;
+
+      ctx.save();
+      if (!satelliteMode) ctx.filter = "grayscale(35%) contrast(105%) brightness(65%)";
+      else ctx.globalAlpha = 0.92;
+      for (let tx = minX; tx <= maxX; tx++) {
+        for (let ty = minY; ty <= maxY; ty++) {
+          const img = getTile(viewZoom, tx, ty);
+          if (img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, (tx - cx) * 256 + CANVAS_W / 2, (ty - cy) * 256 + CANVAS_H / 2, 256, 256);
+          }
+        }
+      }
+      ctx.restore();
+
+      for (const e of edges) {
+        if (e.u > e.v) continue;
+        if (anyTileLoaded && !e.blocked) continue;
+        const [x1, y1] = gpsToPx(nodes[e.u].lat, nodes[e.u].lon);
+        const [x2, y2] = gpsToPx(nodes[e.v].lat, nodes[e.v].lon);
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2);
+        if (e.blocked) { ctx.strokeStyle = "#E11D48"; ctx.lineWidth = 3.5; ctx.setLineDash([5, 5]); }
+        else { ctx.setLineDash([]); ctx.strokeStyle = "rgba(255,255,255,0.16)"; ctx.lineWidth = 1.5; }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+
+      if (lastCls) {
+        ctx.strokeStyle = "rgba(255,255,255,0.35)"; ctx.lineWidth = 2.5; ctx.setLineDash([6, 5]);
+        for (const d of lastCls.dispatched) {
+          ctx.beginPath();
+          d.r.path.forEach((nid, i) => { const [x, y] = gpsToPx(nodes[nid].lat, nodes[nid].lon); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
+      const [ix, iy] = gpsToPx(incidentLat, incidentLon);
+      if (lastProposal?.ier) {
+        for (const d of lastProposal.ier.dispatched) {
+          ctx.strokeStyle = "#E11D48"; ctx.lineWidth = 3.5;
+          ctx.beginPath();
+          d.r.path.forEach((nid, i) => { const [x, y] = gpsToPx(nodes[nid].lat, nodes[nid].lon); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); });
+          ctx.lineTo(ix, iy);
+          ctx.stroke();
+        }
+      }
+
+      // FEATURE 3: Absperrradius (50m/100m) + Rauchkorridor in echter Live-Windrichtung bei Brand
+      if (showFireHazard && hasAddressIncident) {
+        const metersPerPx = (156543.03392 * Math.cos(incidentLat * Math.PI / 180)) / Math.pow(2, viewZoom);
+        const r50 = Math.max(12, 50 / metersPerPx), r100 = Math.max(24, 100 / metersPerPx);
+        const smokeRad = (((liveWindDeg + 180) % 360) - 90) * Math.PI / 180;
+
+        // Rauchkorridor (Kegel in Windrichtung)
+        ctx.fillStyle = "rgba(225, 29, 72, 0.16)";
+        ctx.beginPath();
+        ctx.moveTo(ix, iy);
+        ctx.arc(ix, iy, r100 * 2.4, smokeRad - 0.32, smokeRad + 0.32);
+        ctx.closePath();
+        ctx.fill();
+
+        // 50m & 100m Absperrringe
+        ctx.strokeStyle = "rgba(225, 29, 72, 0.75)"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(ix, iy, r50, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([4, 4]);
+        ctx.beginPath(); ctx.arc(ix, iy, r100, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (document.getElementById("showHydrants")?.checked) {
+        ctx.fillStyle = "rgba(255,255,255,0.45)";
+        for (const h of pois.hydrants) {
+          const [x, y] = gpsToPx(h.lat, h.lon);
+          if (x < -10 || x > CANVAS_W + 10 || y < -10 || y > CANVAS_H + 10) continue;
+          ctx.beginPath(); ctx.arc(x, y, 2.4, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      for (const h of highlightedHydrants) {
+        const [x, y] = gpsToPx(h.lat, h.lon);
+        ctx.strokeStyle = "#E11D48"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(x, y, 8, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      if (document.getElementById("showMedical")?.checked) {
+        ctx.fillStyle = "rgba(255,255,255,0.6)";
+        for (const d of pois.doctors) {
+          const [x, y] = gpsToPx(d.lat, d.lon);
+          if (x < -10 || x > CANVAS_W + 10 || y < -10 || y > CANVAS_H + 10) continue;
+          ctx.beginPath(); ctx.arc(x, y, 3, 0, Math.PI * 2); ctx.fill();
+        }
+        for (const h of pois.hospitals) {
+          const [x, y] = gpsToPx(h.lat, h.lon);
+          ctx.fillStyle = "#141414"; ctx.strokeStyle = "#FAFAFA"; ctx.lineWidth = 1.5;
+          ctx.beginPath(); ctx.roundRect(x - 9, y - 9, 18, 18, 5); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#FAFAFA"; ctx.font = "bold 10px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText("H", x, y + 0.5);
+        }
+      }
+
+      ctx.font = "600 9px monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      const drawn = new Set();
+      for (const v of fleet) {
+        const vLat = v.lat ?? nodes[v.node].lat, vLon = v.lon ?? nodes[v.node].lon;
+        const tag = (v.type === "HLF" || v.type === "DLK") ? "FW" : (v.type === "Polizei" ? "POL" : "RD");
+        const key = `${vLat.toFixed(4)},${vLon.toFixed(4)},${tag}`;
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        const [x, y] = gpsToPx(vLat, vLon);
+        if (x < -20 || x > CANVAS_W + 20 || y < -20 || y > CANVAS_H + 20) continue;
+        const w = tag === "POL" ? 26 : 22;
+        ctx.fillStyle = v.status === "frei" ? "#141414" : "rgba(20,20,20,0.6)";
+        ctx.strokeStyle = v.status === "frei" ? "rgba(255,255,255,0.45)" : "rgba(255,255,255,0.15)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath(); ctx.roundRect(x - w / 2, y - 8, w, 16, 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = v.status === "frei" ? "#FAFAFA" : "rgba(255,255,255,0.4)";
+        ctx.fillText(tag, x, y + 0.5);
+      }
+
+      for (const inc of activeIncidents) {
+        const [ax, ay] = gpsToPx(inc.lat, inc.lon);
+        ctx.fillStyle = "rgba(225,29,72,0.22)";
+        ctx.beginPath(); ctx.arc(ax, ay, 14, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#E11D48";
+        ctx.beginPath(); ctx.arc(ax, ay, 5.5, 0, Math.PI * 2); ctx.fill();
+      }
+      if (hasAddressIncident) {
+        ctx.fillStyle = "rgba(225,29,72,0.25)";
+        ctx.beginPath(); ctx.arc(ix, iy, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#E11D48";
+        ctx.beginPath(); ctx.arc(ix, iy, 6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "#FAFAFA"; ctx.lineWidth = 2; ctx.stroke();
+      }
+      ctx.textAlign = "start"; ctx.textBaseline = "alphabetic";
+
+      document.getElementById("coordLabel").textContent = `${region.name} · Zoom ${viewZoom}`;
+      document.getElementById("tileStatus").textContent = anyTileLoaded ? (satelliteMode ? "Esri Satellite" : "OpenStreetMap") : "Vector Grid";
+    }
+
+    function zoomMap(delta) { viewZoom = Math.max(10, Math.min(19, viewZoom + delta)); drawMap(); }
+    function resetView() { viewLat = region.lat + 0.008; viewLon = region.lon + 0.005; viewZoom = 12; drawMap(); }
+
+    async function inspectMapClick(x, y) {
+      const box = document.getElementById("mapInfoBox");
+      box.classList.remove("hidden");
+      const nearFleet = fleet.filter(v => {
+        const [vx, vy] = gpsToPx(v.lat ?? nodes[v.node].lat, v.lon ?? nodes[v.node].lon);
+        return Math.hypot(vx - x, vy - y) < 16;
+      });
+      if (nearFleet.length > 0) {
+        box.innerHTML = `<div class="label-caps">${nearFleet[0].station}</div>` + nearFleet.map(v =>
+          `<div class="pt-1"><span class="font-medium text-white">${v.name}</span> <span class="font-mono text-tertiary">(${v.status})</span> — <span class="text-secondary">${v.caps.join(", ")}</span>` +
+          (v.status === "besetzt" ? `<div class="text-[#E11D48] font-mono text-[11px] pt-0.5">${formatBusyDetails(v)}</div>` : "") + `</div>`
+        ).join("");
+        return;
+      }
+      for (const h of pois.hospitals) { const [hx, hy] = gpsToPx(h.lat, h.lon); if (Math.hypot(hx - x, hy - y) < 16) { box.innerHTML = `<div class="label-caps">Klinik</div><div class="font-medium">${h.name}</div>`; return; } }
+      for (const d of pois.doctors) { const [dx, dy] = gpsToPx(d.lat, d.lon); if (Math.hypot(dx - x, dy - y) < 14) { box.innerHTML = `<div class="label-caps">Arztpraxis</div><div class="font-medium">${d.name}</div>`; return; } }
+      for (const h of pois.hydrants) { const [hx, hy] = gpsToPx(h.lat, h.lon); if (Math.hypot(hx - x, hy - y) < 12) { box.innerHTML = `<div class="label-caps">Löschwasser</div><div class="font-medium">${h.name}</div>`; return; } }
+
+      const [lat, lon] = pxToGps(x, y);
+      box.innerHTML = `<div class="text-tertiary font-mono">Abfrage läuft...</div>`;
+      let addrLabel = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+      try {
+        const d = await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lon}`)).json();
+        if (d?.display_name) addrLabel = d.display_name.split(",").slice(0, 4).join(", ");
+      } catch (_) {}
+      const lw = await fetchLiveWeather(lat, lon);
+      box.innerHTML = `<div class="label-caps">Standort-Info</div><div class="font-medium">${addrLabel}</div><div class="text-secondary font-mono text-[11px]">${lw.text}</div>`;
+    }
+
+    const mapEl = document.getElementById("mapCanvas");
+    let dragging = false, moved = false, dragStartX = 0, dragStartY = 0, startLat = 0, startLon = 0;
+    mapEl.addEventListener("mousedown", (e) => { dragging = true; moved = false; dragStartX = e.clientX; dragStartY = e.clientY; startLat = viewLat; startLon = viewLon; });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - dragStartX, dy = e.clientY - dragStartY;
+      if (Math.hypot(dx, dy) > 4) moved = true;
+      const rect = mapEl.getBoundingClientRect();
+      const [lat0, lon0] = pxToGps(CANVAS_W / 2, CANVAS_H / 2);
+      const [lat1, lon1] = pxToGps(CANVAS_W / 2 - dx * (CANVAS_W / rect.width), CANVAS_H / 2 - dy * (CANVAS_H / rect.height));
+      viewLat = startLat + (lat1 - lat0); viewLon = startLon + (lon1 - lon0);
+      drawMap();
+    });
+    window.addEventListener("mouseup", (e) => {
+      if (!dragging) return;
+      dragging = false;
+      if (!moved && e.target === mapEl) {
+        const rect = mapEl.getBoundingClientRect();
+        inspectMapClick((e.clientX - rect.left) * (CANVAS_W / rect.width), (e.clientY - rect.top) * (CANVAS_H / rect.height));
+      }
+    });
+    mapEl.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      const newZoom = Math.max(10, Math.min(19, viewZoom + (e.deltaY < 0 ? 1 : -1)));
+      if (newZoom === viewZoom) return;
+      const rect = mapEl.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (CANVAS_W / rect.width), my = (e.clientY - rect.top) * (CANVAS_H / rect.height);
+      const [mLat, mLon] = pxToGps(mx, my);
+      viewZoom = newZoom;
+      const n = Math.pow(2, viewZoom);
+      const ntx = lon2tx(mLon, viewZoom) - (mx - CANVAS_W / 2) / 256, nty = lat2ty(mLat, viewZoom) - (my - CANVAS_H / 2) / 256;
+      viewLon = (ntx / n) * 360 - 180;
+      viewLat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * nty) / n))) * 180) / Math.PI;
+      drawMap();
+    }, { passive: false });
+
+    // =========================================================================
+    // 9. WETTER (INKL. WINDRICHTUNG), GEOCODING, DISPOSITION & SIMULATION
+    // =========================================================================
+    async function fetchLiveWeather(lat, lon) {
+      try {
+        const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(4)}&longitude=${lon.toFixed(4)}&current=temperature_2m,precipitation,rain,snowfall,wind_speed_10m,wind_direction_10m`);
+        const c = (await r.json()).current || {};
+        const temp = Number(c.temperature_2m ?? 10), rain = Number(c.rain ?? 0), snow = Number(c.snowfall ?? 0);
+        liveWindKmh = Math.round(Number(c.wind_speed_10m ?? 15));
+        liveWindDeg = Number(c.wind_direction_10m ?? 245);
+        let mode = "normal";
+        if (snow > 0.1 || (temp <= 1.0 && Number(c.precipitation ?? 0) > 0)) mode = "ice_snow";
+        else if (rain >= 4.0 || liveWindKmh >= 65) mode = "flood_storm";
+        return { ok: true, mode, text: `${temp.toFixed(1)}°C · ${rain.toFixed(1)}mm · Wind ${liveWindKmh}km/h ${degToCompass(liveWindDeg)}` };
+      } catch (_) {
+        return { ok: false, mode: "normal", text: `Trocken · Wind ${liveWindKmh}km/h ${degToCompass(liveWindDeg)}` };
+      }
+    }
+
+    async function resolveAddress(addr) {
+      const q = addr.trim();
+      if (!q) return null;
+      try {
+        const d = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q + ", " + region.name.split("/")[0].trim() + ", Deutschland")}`)).json();
+        if (d && d.length > 0) {
+          const lat = parseFloat(d[0].lat), lon = parseFloat(d[0].lon);
+          incidentLat = lat; incidentLon = lon; viewLat = lat; viewLon = lon; viewZoom = 16;
+          let best = 0, bestD = Infinity;
+          for (const n of nodes) { const dist = haversineM({ lat, lon }, n); if (dist < bestD) { bestD = dist; best = n.id; } }
+          return { nodeId: best, label: q };
+        }
+      } catch (_) {}
+      const ql = q.toLowerCase();
+      for (const n of nodes) {
+        const key = n.name.toLowerCase().split("/")[0].trim();
+        if (key.length >= 3 && ql.includes(key)) {
+          incidentLat = n.lat; incidentLon = n.lon; viewLat = n.lat; viewLon = n.lon; viewZoom = 16;
+          return { nodeId: n.id, label: n.name };
+        }
+      }
+      return null;
+    }
+
+    async function showAddressOnMap() {
+      const addrText = document.getElementById("addressInput").value.trim();
+      if (!addrText) return;
+      const hit = await resolveAddress(addrText);
+      if (hit) { incidentNode = hit.nodeId; hasAddressIncident = true; }
+      drawMap();
+    }
+
+    async function runDispatch(useAddressField = true) {
+      const addrText = document.getElementById("addressInput").value.trim();
+      const notesText = document.getElementById("notesInput").value;
+      const parsed = parseNotes(notesText);
+
+      if (useAddressField && addrText) {
+        const hit = await resolveAddress(addrText);
+        if (hit) { incidentNode = hit.nodeId; hasAddressIncident = true; parsed.tags.unshift(hit.label); }
+      } else if (useAddressField && parsed.matchedNode !== null) {
+        incidentNode = parsed.matchedNode;
+        incidentLat = nodes[incidentNode].lat; incidentLon = nodes[incidentNode].lon;
+        hasAddressIncident = true; viewLat = incidentLat; viewLon = incidentLon; viewZoom = 15;
+      }
+
+      const liveW = await fetchLiveWeather(incidentLat, incidentLon);
+      document.getElementById("hudWeatherBadge").textContent = liveW.text;
+      const textHasWeather = /glatteis|schnee|eis|glatt|starkregen|hochwasser|unwetter|überflut/i.test(notesText);
+      activeWeather = textHasWeather ? parsed.weather : liveW.mode;
+      parsed.tags.push(liveW.text);
+
+      document.getElementById("parsedBox").classList.remove("hidden");
+      document.getElementById("parsedTags").innerHTML = parsed.tags
+        .map(t => `<span class="px-2.5 py-1 rounded-md text-[11px] font-mono border border-[rgba(255,255,255,0.08)] bg-[#0E0E0E] text-secondary">${t}</span>`).join("");
+
+      applyWeather(activeWeather);
+      const req = computeReq(parsed);
+      const ier = dispatchIER(incidentNode, fleet, req);
+      lastCls = dispatchClassical(incidentNode, fleet, req);
+      lastProposal = { parsed, req, ier };
+
+      computeTacticalExtras(parsed);
+      renderExplainableAI(parsed, req, ier, lastCls);
+      drawMap();
+
+      const hilfOK = ier.success && ier.makespan <= hilfsfristSec;
+      document.getElementById("dispatchResults").innerHTML = `
+        <div class="surface-card p-6 space-y-5 animate-enter">
+          <div class="flex flex-wrap justify-between items-start gap-3">
+            <div>
+              <div class="label-caps">IER Optimierung</div>
+              <h3 class="text-lg font-bold mt-0.5">Empfohlener Einsatzplan</h3>
+            </div>
+            <span class="px-2.5 py-1 rounded-md text-[11px] font-mono border ${hilfOK ? "border-[rgba(255,255,255,0.16)] text-white" : "border-[#E11D48] text-[#E11D48]"}">
+              ${hilfOK ? `Hilfsfrist ≤ ${hilfsfristSec/60}m eingehalten` : `Hilfsfrist > ${hilfsfristSec/60}m`}
+            </span>
+          </div>
+          <div class="flex items-baseline justify-between pt-1">
+            <div class="text-3xl font-bold font-mono heading-tight">${fmtTime(ier.makespan)}</div>
+            <span class="text-xs font-mono text-tertiary">${ier.ms.toFixed(1)} ms</span>
+          </div>
+          <div class="text-xs text-secondary">
+            Anforderung: ${Object.entries(req.types).map(([k, v]) => `${v}× ${k}`).join(", ")} · ${[...req.caps].join(", ")}
+          </div>
+          <div class="divide-y divide-[rgba(255,255,255,0.06)] border-t border-b divider-subtle text-xs">
+            ${ier.dispatched.map(d => `
+              <div class="py-2.5 flex justify-between items-center">
+                <div><span class="font-medium text-white">${d.v.name}</span> <span class="text-tertiary ml-1">${d.v.station}</span></div>
+                <span class="font-mono text-secondary">${fmtTime(d.r.timeSec)}</span>
+              </div>
+            `).join("")}
+          </div>
+          <div class="flex gap-2.5">
+            <button onclick="confirmAlarm()" ${!ier.dispatched.length ? "disabled" : ""} class="btn-accent flex-1 py-3 text-xs tracking-wide disabled:opacity-30">
+              Jetzt alarmieren (${ier.dispatched.length})
+            </button>
+            <button onclick="exportProtocol(null)" class="btn-ghost px-4 py-3 text-xs font-medium">
+              Protokoll
+            </button>
+          </div>
+        </div>
+
+        <div class="surface-card p-6 space-y-5 animate-enter">
+          <div>
+            <div class="label-caps">Referenz</div>
+            <h3 class="text-lg font-bold mt-0.5 text-secondary">Herkömmliche Leitstelle</h3>
+            <p class="text-xs text-tertiary mt-1">Geografisch nächstes Fahrzeug ohne Wetter- oder Ausstattungsprüfung.</p>
+          </div>
+          <div class="text-3xl font-bold font-mono heading-tight text-secondary">${fmtTime(lastCls.makespan)}</div>
+          ${lastCls.blockedAny ? '<div class="text-xs text-[#E11D48] font-mono">Route führt in überflutete / gesperrte Unterführung.</div>' : ""}
+          ${!lastCls.okCov ? '<div class="text-xs text-secondary font-mono">Unvollständige Spezialausstattung am Einsatzort.</div>' : ""}
+          <div class="divide-y divide-[rgba(255,255,255,0.06)] border-t divider-subtle text-xs">
+            ${lastCls.dispatched.map(d => `
+              <div class="py-2.5 flex justify-between items-center text-secondary">
+                <span>${d.v.name}</span>
+                <span class="font-mono">${d.blocked ? "Blockiert" : fmtTime(d.realTime)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      `;
+    }
+
+    const BUSY_REASONS = {
+      HLF: ["Brandmeldeanlage", "Technische Hilfeleistung", "Ölspur"],
+      DLK: ["Unterstützung Rettungsdienst", "Dachstuhl-Kontrolle"],
+      RTW: ["Notfalleinsatz", "Patiententransport Klinikum"],
+      NEF: ["Notarzteinsatz", "Rendezvous-System"],
+      Polizei: ["Verkehrsunfallaufnahme", "Streifenfahrt"],
+    };
+    const CREW_INFO = { HLF: "Staffel 1/5", DLK: "Trupp 1/2", RTW: "2× NotSan", NEF: "Notarzt + NEF-Fahrer", Polizei: "Streifenteam" };
+
+    function setVehicleBusy(v, customReason = null) {
+      const reasons = BUSY_REASONS[v.type] || ["Einsatzgebunden"];
+      const locNode = nodes[Math.floor(Math.random() * nodes.length)];
+      const minsAgo = customReason ? 0 : (3 + Math.floor(Math.random() * 20));
+      v.status = "besetzt";
+      v.busyReason = customReason || reasons[Math.floor(Math.random() * reasons.length)];
+      v.busyWhere = locNode ? locNode.name : region.name;
+      v.busyCrew = CREW_INFO[v.type] || "Besatzung";
+      v.busySinceMs = Date.now() - minsAgo * 60000;
+      v.busyEstTotalMin = minsAgo + 8 + Math.floor(Math.random() * 16);
+    }
+    function clearVehicleBusy(v) { v.status = "frei"; v.busyReason = ""; v.busyWhere = ""; v.busySinceMs = null; }
+    function formatBusyDetails(v) {
+      if (v.status !== "besetzt" || !v.busySinceMs) return "";
+      const minsAway = Math.max(0, Math.floor((Date.now() - v.busySinceMs) / 60000));
+      const remMin = Math.max(1, (v.busyEstTotalMin || 15) - minsAway);
+      const startStr = new Date(v.busySinceMs).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      return `${v.busyReason} · ${v.busyWhere} · ${v.busyCrew} · seit ${minsAway}m (ab ${startStr}) · frei in ~${remMin}m`;
+    }
+
+    function simulateRandomBusy() {
+      const activeUnitSet = new Set(activeIncidents.flatMap(i => i.unitIds));
+      fleet.forEach(v => { if (!activeUnitSet.has(v.id)) clearVehicleBusy(v); });
+      ["HLF", "RTW", "Polizei"].forEach(type => {
+        const group = fleet.filter(v => v.type === type && v.status === "frei");
+        if (group.length >= 2 || (type === "Polizei" && group.length >= 1 && Math.random() < 0.5)) {
+          setVehicleBusy(group[Math.floor(Math.random() * group.length)]);
+        }
+      });
+      renderFleet(); updateHud(); drawMap();
+    }
+
+    let autoSimTimer = null;
+    function toggleAutoSim() {
+      if (autoSimTimer) { clearInterval(autoSimTimer); autoSimTimer = null; }
+      if (document.getElementById("autoSimCb")?.checked) {
+        autoSimTimer = setInterval(() => {
+          const activeUnitSet = new Set(activeIncidents.flatMap(i => i.unitIds));
+          const pool = fleet.filter(v => !activeUnitSet.has(v.id));
+          if (!pool.length) return;
+          const v = pool[Math.floor(Math.random() * pool.length)];
+          if (v.status === "besetzt") clearVehicleBusy(v);
+          else if (fleet.filter(x => x.status === "besetzt").length < Math.max(2, Math.floor(fleet.length * 0.35))) setVehicleBusy(v);
+          renderFleet(); updateHud(); drawMap();
+        }, 14000);
+      }
+    }
+
+    function renderFleet() {
+      document.getElementById("fleetList").innerHTML = fleet.map((v, i) => `
+        <div class="py-3.5 flex items-start justify-between gap-4 text-xs">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2.5">
+              <span class="w-1.5 h-1.5 rounded-full ${v.status === "frei" ? "bg-white" : "bg-[#E11D48]"}"></span>
+              <span class="font-mono text-[11px] text-tertiary">${v.status === "frei" ? "FMS 2" : "FMS 3/4"}</span>
+              <span class="font-semibold text-white">${v.name}</span>
+              <span class="text-tertiary">${v.station}</span>
+            </div>
+            <div class="text-secondary pl-4">${v.caps.join(" · ")}</div>
+            ${v.status === "besetzt" ? `<div class="text-[#E11D48] font-mono text-[11px] pl-4">${formatBusyDetails(v)}</div>` : ""}
+          </div>
+          <button onclick="fleet[${i}].status==='frei' ? setVehicleBusy(fleet[${i}], 'Manuell disponiert') : clearVehicleBusy(fleet[${i}]); renderFleet(); updateHud(); drawMap();"
+            class="btn-ghost px-3 py-1 text-[11px] font-mono shrink-0">
+            ${v.status}
+          </button>
+        </div>
+      `).join("");
+    }
+    function resetFleet() { activeIncidents = []; trackedRuns = []; fleet.forEach(clearVehicleBusy); renderFleet(); renderActiveIncidents(); updateHud(); drawMap(); drawTrackingMap(); }
+
+    function selectPresetCity(key) {
+      const c = PRESET_CITIES[key];
+      document.getElementById("cfgName").value = c.name;
+      region = { ...c };
+      hilfsfristSec = Math.max(5, parseInt(document.getElementById("cfgHilfsfrist").value || "12", 10)) * 60;
+      buildRegionData(region); drawMap();
+      document.getElementById("settingsFeedback").textContent = `Zentrale aktiv: ${c.name}`;
+    }
+    async function applySettings() {
+      const name = document.getElementById("cfgName").value.trim() || "Passau / Fürstenzell";
+      hilfsfristSec = Math.max(5, parseInt(document.getElementById("cfgHilfsfrist").value || "12", 10)) * 60;
+      const presetHit = Object.values(PRESET_CITIES).find(c => c.name.toLowerCase() === name.toLowerCase());
+      if (presetHit) region = { ...presetHit };
+      else {
+        try {
+          const d = await (await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(name + ", Deutschland")}`)).json();
+          if (d && d.length > 0) region = { name, lat: parseFloat(d[0].lat), lon: parseFloat(d[0].lon), baseElev: 310 };
+        } catch (_) {}
+      }
+      buildRegionData(region); drawMap();
+      document.getElementById("settingsFeedback").textContent = `Zentrale aktiv: ${region.name}`;
+    }
+
+    function runBenchmarkUI() {
+      const N = parseInt(document.getElementById("benchN").value, 10);
+      const modes = ["normal", "ice_snow", "flood_storm"];
+      const samples = ["LKW Unfall, 2 Verletzte, Kind, eingeklemmt", "Wohnungsbrand, 1 Person bewusstlos", "Herzinfarkt, atmet nicht", "Keller überflutet"];
+      let aOk = 0, bOk = 0, aHilf = 0, bHilf = 0, aSum = 0, bSum = 0, aBlk = 0, msSum = 0;
+      for (let i = 0; i < N; i++) {
+        applyWeather(modes[i % 3]);
+        const fSim = fleet.map(v => ({ ...v, status: Math.random() < 0.15 ? "besetzt" : "frei" }));
+        const target = Math.floor(Math.random() * nodes.length);
+        const req = computeReq(parseNotes(samples[i % samples.length]));
+        const pa = dispatchClassical(target, fSim, req);
+        const pb = dispatchIER(target, fSim, req);
+        if (pa.success) { aOk++; aSum += pa.makespan / 60; if (pa.makespan <= hilfsfristSec) aHilf++; }
+        if (pa.blockedAny) aBlk++;
+        if (pb.success) { bOk++; bSum += pb.makespan / 60; if (pb.makespan <= hilfsfristSec) bHilf++; }
+        msSum += pb.ms;
+      }
+      const aAvg = aOk ? (aSum / aOk).toFixed(1) : "–", bAvg = bOk ? (bSum / bOk).toFixed(1) : "–";
+      const aHPct = ((aHilf / N) * 100).toFixed(0), bHPct = ((bHilf / N) * 100).toFixed(0);
+      document.getElementById("benchKpis").innerHTML = `
+        <div class="surface-inset p-4"><div class="label-caps">Ø Makespan (IER / Alt)</div><div class="text-xl font-bold font-mono mt-1">${bAvg}m <span class="text-tertiary">/ ${aAvg}m</span></div></div>
+        <div class="surface-inset p-4"><div class="label-caps">Hilfsfrist-Quote</div><div class="text-xl font-bold font-mono mt-1">${bHPct}% <span class="text-tertiary">/ ${aHPct}%</span></div></div>
+        <div class="surface-inset p-4"><div class="label-caps">Verhinderte Ausfälle</div><div class="text-xl font-bold font-mono mt-1">${(N - aOk) - (N - bOk)} <span class="text-xs text-tertiary">(${aBlk} Sperren)</span></div></div>
+        <div class="surface-inset p-4"><div class="label-caps">Ø Laufzeit A* + Match</div><div class="text-xl font-bold font-mono mt-1">${(msSum / N).toFixed(1)} ms</div></div>
+      `;
+      const c = document.getElementById("benchCanvas"), ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      [
+        { label: "HILFSFRIST ALT", val: Number(aHPct), col: "rgba(255,255,255,0.22)" },
+        { label: "HILFSFRIST IER", val: Number(bHPct), col: "#FAFAFA" },
+        { label: "FEHLER ALT", val: ((N - aOk) / N) * 100, col: "rgba(255,255,255,0.22)" },
+        { label: "FEHLER IER", val: ((N - bOk) / N) * 100, col: "#E11D48" },
+      ].forEach((b, idx) => {
+        const x = 65 + idx * 180, h = Math.max(2, (b.val / 100) * 150);
+        ctx.fillStyle = b.col;
+        ctx.beginPath(); ctx.roundRect(x, 185 - h, 64, h, 4); ctx.fill();
+        ctx.fillStyle = "#F5F5F5"; ctx.font = "600 12px monospace";
+        ctx.fillText(`${b.val.toFixed(0)}%`, x + 18, 176 - h);
+        ctx.fillStyle = "rgba(255,255,255,0.45)"; ctx.font = "500 10px sans-serif";
+        ctx.fillText(b.label, x - 4, 208);
+      });
+    }
+
+    function drawHazardMap() {
+      const canvas = document.getElementById("hazardCanvas");
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const hLat = incidentLat, hLon = incidentLon, hZoom = 17;
+      ctx.fillStyle = "#0E0E0E"; ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+      const cx = lon2tx(hLon, hZoom), cy = lat2ty(hLat, hZoom);
+      const minX = Math.floor(cx - CANVAS_W / 512) - 1, maxX = Math.floor(cx + CANVAS_W / 512) + 1;
+      const minY = Math.floor(cy - CANVAS_H / 512) - 1, maxY = Math.floor(cy + CANVAS_H / 512) + 1;
+      ctx.save();
+      if (!satelliteMode) ctx.filter = "grayscale(30%) brightness(68%)";
+      for (let tx = minX; tx <= maxX; tx++) {
+        for (let ty = minY; ty <= maxY; ty++) {
+          const img = getTile(hZoom, tx, ty);
+          if (img.complete && img.naturalWidth > 0) {
+            ctx.drawImage(img, (tx - cx) * 256 + CANVAS_W / 2, (ty - cy) * 256 + CANVAS_H / 2, 256, 256);
+          }
+        }
+      }
+      ctx.restore();
+
+      const [ix, iy] = [CANVAS_W / 2, CANVAS_H / 2];
+      const metersPerPx = (156543.03392 * Math.cos(hLat * Math.PI / 180)) / Math.pow(2, hZoom);
+      const r50 = 50 / metersPerPx, r100 = 100 / metersPerPx;
+      const smokeToDeg = (liveWindDeg + 180) % 360;
+      const smokeRad = (smokeToDeg - 90) * Math.PI / 180;
+
+      // Rauchkorridor (Kegel in Live-Windrichtung)
+      ctx.fillStyle = "rgba(225, 29, 72, 0.22)";
+      ctx.beginPath(); ctx.moveTo(ix, iy);
+      ctx.arc(ix, iy, r100 * 2.2, smokeRad - 0.34, smokeRad + 0.34);
+      ctx.closePath(); ctx.fill();
+
+      // 50m Kernzone & 100m Absperrzone
+      ctx.strokeStyle = "#E11D48"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ix, iy, r50, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath(); ctx.arc(ix, iy, r100, 0, Math.PI * 2); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 3 nächste Hydranten einzeichnen
+      const nearH = pois.hydrants
+        .map(h => ({ ...h, dist: Math.round(haversineM({ lat: hLat, lon: hLon }, h)) }))
+        .sort((a, b) => a.dist - b.dist).slice(0, 3);
+      for (const h of nearH) {
+        const [hx, hy] = gpsToPx(h.lat, h.lon, hLat, hLon, hZoom);
+        ctx.fillStyle = "#FAFAFA"; ctx.strokeStyle = "#E11D48"; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(hx, hy, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      }
+
+      // Zentrum
+      ctx.fillStyle = "#E11D48"; ctx.strokeStyle = "#FAFAFA"; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ix, iy, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+      // Details rechts aktualisieren
+      document.getElementById("hazardDetails").innerHTML = `
+        <div class="surface-inset p-3.5 space-y-1">
+          <div class="label-caps">Live-Wind &amp; Rauch</div>
+          <div class="flex justify-between"><span>Windgeschwindigkeit</span><span class="font-mono">${liveWindKmh} km/h</span></div>
+          <div class="flex justify-between"><span>Rauch zieht nach</span><span class="font-mono text-[#E11D48]">${degToCompass(smokeToDeg)} (${Math.round(smokeToDeg)}°)</span></div>
+        </div>
+        <div class="surface-inset p-3.5 space-y-1">
+          <div class="label-caps">Absperrzonen</div>
+          <div class="flex justify-between"><span>Gefahrenbereich (Innen)</span><span class="font-mono">50 m</span></div>
+          <div class="flex justify-between"><span>Absperrgrenze (Außen)</span><span class="font-mono">100 m</span></div>
+        </div>
+        <div class="surface-inset p-3.5 space-y-1.5">
+          <div class="label-caps">3 Nächste Hydranten</div>
+          ${nearH.length ? nearH.map((h, i) => `<div class="flex justify-between"><span>${i + 1}. ${h.name}</span><span class="font-mono text-secondary">${h.dist} m</span></div>`).join("") : '<div class="text-tertiary">Keine Hydranten in diesem Ausschnitt.</div>'}
+        </div>
+      `;
+    }
+
+    function switchTab(tab) {
+      ["dispatch", "tracking", "hazard", "active", "fleet", "bench", "settings"].forEach(t => {
+        document.getElementById(`view-${t}`).classList.toggle("hidden", t !== tab);
+        document.getElementById(`tab-${t}`).classList.toggle("active", t === tab);
+      });
+      if (tab === "active") renderActiveIncidents();
+      if (tab === "tracking") drawTrackingMap();
+      if (tab === "hazard") drawHazardMap();
+    }
+
+    buildRegionData(region);
+    simulateRandomBusy();
+    toggleAutoSim();
+    renderActiveIncidents();
+    drawMap();
+  </script>
+</body>
+</html>
